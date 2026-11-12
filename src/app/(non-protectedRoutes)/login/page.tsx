@@ -1,6 +1,7 @@
 "use client";
 
 import { yupResolver } from "@hookform/resolvers/yup";
+import { Eye, EyeOff } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { SubmitHandler, useForm } from "react-hook-form";
@@ -18,20 +19,15 @@ import {
 import { useAppDispatch } from "@/store/hooks";
 import { refreshTokenSuccess } from "@/store/slices/authSlice";
 import { LoginUserResponse, VerifyEmailResponse } from "@/types/auth.types";
+import { emailSchema } from "@/utilities/auth-validation";
 import { setAuthTokensToCookies } from "@/utilities/clientCookies";
 import { getErrorMessage } from "@/utilities/helpers";
 
 const loginSchema = yup
   .object({
-    email: yup
-      .string()
-      .trim()
-      .email("Enter a valid email address")
-      .required("Email address is required"),
-    password: yup
-      .string()
-      .min(6, "Password must be at least 6 characters")
-      .required("Password is required"),
+    email: emailSchema,
+    /** No length rule at log in: older accounts may predate the sign-up rule. */
+    password: yup.string().required("Password is required"),
   })
   .required();
 
@@ -56,6 +52,7 @@ export default function LoginPage() {
   const router = useRouter();
   const [isPasswordVisible, setIsPasswordVisible] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [forgotNotice, setForgotNotice] = useState(false);
   const [loginUser] = useLoginUserMutation();
   const [resendVerification] = useResendVerificationMutation();
   /** Set when login is blocked on email verification; shows the OTP step. */
@@ -215,24 +212,39 @@ export default function LoginPage() {
                         onClick={() =>
                           setIsPasswordVisible((current) => !current)
                         }
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-lg text-[#6e7893]"
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-[#6e7893] transition hover:text-[#c3cbe0]"
                         aria-label={
                           isPasswordVisible ? "Hide password" : "Show password"
                         }
                       >
-                        {isPasswordVisible ? "🙈" : "👁"}
+                        {isPasswordVisible ? (
+                          <EyeOff className="h-5 w-5" aria-hidden />
+                        ) : (
+                          <Eye className="h-5 w-5" aria-hidden />
+                        )}
                       </button>
                     }
                     {...register("password")}
                   />
 
-                  <div className="flex justify-end">
+                  <div className="flex flex-col items-end gap-2">
                     <button
                       type="button"
+                      onClick={() => setForgotNotice(true)}
                       className="text-sm font-medium text-[#7b63f8] transition hover:text-[#9d8dff]"
                     >
                       Forgot Password?
                     </button>
+                    {/* TODO: call the reset endpoint once auth exposes one (BUG-004). */}
+                    {forgotNotice ? (
+                      <p
+                        role="status"
+                        className="w-full rounded-lg border border-[#334060] bg-[#0a1428] px-3 py-2 text-sm text-[#bac7de]"
+                      >
+                        Password reset isn&apos;t available yet. Please contact
+                        support to recover your account.
+                      </p>
+                    ) : null}
                   </div>
 
                   <FormButton
@@ -254,17 +266,23 @@ export default function LoginPage() {
                     type="button"
                     disabled
                     title="Coming soon"
-                    className="h-12 w-full cursor-not-allowed rounded-xl border border-[#142544] bg-[#051122] text-base text-[#dce4f5] opacity-50"
+                    className="flex h-12 w-full cursor-not-allowed items-center justify-center gap-2 rounded-xl border border-[#142544] bg-[#051122] text-base text-[#dce4f5] opacity-60"
                   >
                     Continue with Google
+                    <span className="rounded-full bg-[#1a2a4a] px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-[#9da8bf]">
+                      Coming soon
+                    </span>
                   </button>
                   <button
                     type="button"
                     disabled
                     title="Coming soon"
-                    className="h-12 w-full cursor-not-allowed rounded-xl border border-[#142544] bg-[#051122] text-base text-[#dce4f5] opacity-50"
+                    className="flex h-12 w-full cursor-not-allowed items-center justify-center gap-2 rounded-xl border border-[#142544] bg-[#051122] text-base text-[#dce4f5] opacity-60"
                   >
                     Continue with Apple
+                    <span className="rounded-full bg-[#1a2a4a] px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-[#9da8bf]">
+                      Coming soon
+                    </span>
                   </button>
                 </div>
 

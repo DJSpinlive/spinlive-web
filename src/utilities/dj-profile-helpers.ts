@@ -136,3 +136,33 @@ export function toHttpsAvatarUrl(raw: string | undefined | null): string {
 export function djAvatarFallback(djId: string): string {
   return `https://picsum.photos/seed/${encodeURIComponent(djId || "spinlive-dj")}/400/400`;
 }
+
+/** Rates above this are treated as invalid data (the DJ console does not cap them yet). */
+export const MAX_VALID_HOURLY_RATE = 100_000;
+
+/** True when the DJ has a usable hourly rate (> 0 and within a sane cap). */
+export function hasValidHourlyRate(rate: number | null | undefined): boolean {
+  return (
+    typeof rate === "number" &&
+    Number.isFinite(rate) &&
+    rate > 0 &&
+    rate <= MAX_VALID_HOURLY_RATE
+  );
+}
+
+/** "$1,500" for valid rates, otherwise a neutral placeholder. */
+export function formatHourlyRateLabel(rate: number | null | undefined): string {
+  return hasValidHourlyRate(rate) ? formatUsdHourly(rate as number) : "—";
+}
+
+/** A DJ can be booked only with a valid rate and at least one genre. */
+export function isDjBookable(
+  dj: Pick<User, "hourly_rate" | "genres"> | null | undefined
+): boolean {
+  if (!dj) return false;
+  return hasValidHourlyRate(dj.hourly_rate) && (dj.genres?.length ?? 0) > 0;
+}
+
+export function pluralize(count: number, singular: string, plural?: string) {
+  return `${count} ${count === 1 ? singular : (plural ?? `${singular}s`)}`;
+}

@@ -12,6 +12,7 @@ import {
   useGetBookingHistoryQuery,
 } from "@/store/api";
 import {
+  bookingActorLabel,
   bookingCanCancel,
   bookingStatusHeadline,
   bookingStatusLabel,
@@ -340,7 +341,9 @@ export default function BookingDetailsPage() {
                   </p>
                   <p className="text-xs text-[#8b95b0]">
                     {formatHistoryTime(entry.createdAt)}
-                    {entry.changedByRole ? ` · by ${entry.changedByRole}` : ""}
+                    {bookingActorLabel(entry.changedByRole)
+                      ? ` · by ${bookingActorLabel(entry.changedByRole)}`
+                      : ""}
                   </p>
                   {entry.note ? (
                     <p className="mt-1 text-sm text-[#c7d0ff]">{entry.note}</p>

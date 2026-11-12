@@ -1,6 +1,7 @@
 "use client";
 
 import { yupResolver } from "@hookform/resolvers/yup";
+import { Eye, EyeOff } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
@@ -16,6 +17,11 @@ import { useLoginUserMutation, useRegisterUserMutation } from "@/store/api";
 import { useAppDispatch } from "@/store/hooks";
 import { refreshTokenSuccess } from "@/store/slices/authSlice";
 import { LoginUserResponse, VerifyEmailResponse } from "@/types/auth.types";
+import {
+  emailSchema,
+  newPasswordSchema,
+  PASSWORD_RULE_MESSAGE,
+} from "@/utilities/auth-validation";
 import { setAuthTokensToCookies } from "@/utilities/clientCookies";
 import { TERMS_VERSION } from "@/utilities/constants";
 import { getErrorMessage } from "@/utilities/helpers";
@@ -38,15 +44,12 @@ const signupSchema = yup
       .max(80, "Last name must be at most 80 characters")
       .matches(NAME_PATTERN, "Use letters, spaces, hyphens, or apostrophes")
       .required("Last name is required"),
-    email: yup
-      .string()
-      .trim()
-      .email("Enter a valid email address")
-      .required("Email address is required"),
-    password: yup
-      .string()
-      .min(8, "Password must be at least 8 characters")
-      .required("Password is required"),
+    email: emailSchema,
+    password: newPasswordSchema,
+    confirmedAge: yup
+      .boolean()
+      .oneOf([true], "You must be 18 or older to create an account")
+      .required(),
     acceptedTerms: yup
       .boolean()
       .oneOf([true], "Accept the Terms and Privacy Policy to continue")
@@ -78,6 +81,7 @@ export default function SignupPage() {
       lastName: "",
       email: "",
       password: "",
+      confirmedAge: false,
       acceptedTerms: false,
     },
     mode: "onBlur",
@@ -243,16 +247,48 @@ export default function SignupPage() {
                         onClick={() =>
                           setIsPasswordVisible((current) => !current)
                         }
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-lg text-[#6e7893]"
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-[#6e7893] transition hover:text-[#c3cbe0]"
                         aria-label={
                           isPasswordVisible ? "Hide password" : "Show password"
                         }
                       >
-                        {isPasswordVisible ? "🙈" : "👁"}
+                        {isPasswordVisible ? (
+                          <EyeOff className="h-5 w-5" aria-hidden />
+                        ) : (
+                          <Eye className="h-5 w-5" aria-hidden />
+                        )}
                       </button>
                     }
                     {...register("password")}
                   />
+                  {!errors.password ? (
+                    <p className="-mt-3 text-xs text-[#6e7893]">
+                      {PASSWORD_RULE_MESSAGE}
+                    </p>
+                  ) : null}
+
+                  <div>
+                    <label
+                      htmlFor="confirmedAge"
+                      className="flex items-start gap-3 text-sm leading-6 text-[#9da8bf]"
+                    >
+                      <input
+                        id="confirmedAge"
+                        type="checkbox"
+                        className={cn(
+                          "mt-1 h-4 w-4 shrink-0 accent-[#7d5ef5]",
+                          errors.confirmedAge ? "outline outline-[#f87171]" : ""
+                        )}
+                        {...register("confirmedAge")}
+                      />
+                      <span>I confirm I am 18 years of age or older.</span>
+                    </label>
+                    {errors.confirmedAge ? (
+                      <p className="mt-1 text-sm text-[#fca5a5]">
+                        {errors.confirmedAge.message}
+                      </p>
+                    ) : null}
+                  </div>
 
                   <div>
                     <label
@@ -274,6 +310,8 @@ export default function SignupPage() {
                         I agree to the{" "}
                         <Link
                           href="/terms"
+                          target="_blank"
+                          rel="noopener noreferrer"
                           className="font-medium text-[#7d66ff] underline-offset-2 hover:underline"
                         >
                           Terms &amp; Conditions
@@ -281,6 +319,8 @@ export default function SignupPage() {
                         and{" "}
                         <Link
                           href="/terms#privacy"
+                          target="_blank"
+                          rel="noopener noreferrer"
                           className="font-medium text-[#7d66ff] underline-offset-2 hover:underline"
                         >
                           Privacy Policy

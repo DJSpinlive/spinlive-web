@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { FormEvent, useState } from "react";
 
 import { BellIcon, SearchIconOutline } from "@/components/assets";
 import { Logo } from "@/components/ui/logo";
@@ -18,6 +19,16 @@ const navLinks = [
 
 export function Navbar() {
   const pathname = usePathname();
+  const router = useRouter();
+  const [search, setSearch] = useState("");
+
+  const handleSearch = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const q = search.trim();
+    if (!q) return;
+    router.push(`/djs?q=${encodeURIComponent(q)}`);
+    setSearch("");
+  };
 
   return (
     <header className="mb-6 flex items-center justify-between gap-4 py-3">
@@ -52,14 +63,21 @@ export function Navbar() {
       </div>
 
       <div className="flex items-center gap-3">
-        <div className="hidden h-10 w-[280px] items-center gap-2 rounded-xl border border-[#1e2536] bg-[#0d1117] px-3 lg:flex">
+        <form
+          role="search"
+          onSubmit={handleSearch}
+          className="hidden h-10 w-[280px] items-center gap-2 rounded-xl border border-[#1e2536] bg-[#0d1117] px-3 lg:flex"
+        >
           <SearchIconOutline className="h-4 w-4 text-[#6b7280]" />
           <input
-            type="text"
-            placeholder="Search DJs, genres, events..."
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search DJs or genres..."
+            aria-label="Search DJs or genres"
             className="flex-1 bg-transparent text-sm text-white outline-none placeholder:text-[#4b5563]"
           />
-        </div>
+        </form>
 
         <Link
           href="/notifications"
@@ -67,9 +85,6 @@ export function Navbar() {
           aria-label="Notifications"
         >
           <BellIcon className="h-5 w-5 text-[#9ca3af]" />
-          <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-[#ef4444] text-[10px] font-medium text-white">
-            3
-          </span>
         </Link>
 
         <ProfileMenu />

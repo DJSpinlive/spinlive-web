@@ -26,7 +26,11 @@ export default function LiveDetailsPage() {
   const params = useParams<{ id: string }>();
   const streamId = params?.id || "";
 
-  const { data: stream } = useGetStreamQuery(streamId, { skip: !streamId });
+  const {
+    data: stream,
+    isLoading: streamLoading,
+    isError: streamError,
+  } = useGetStreamQuery(streamId, { skip: !streamId });
   const { data: dj } = useDjDetailQuery(stream?.dj_user_id || "", {
     skip: !stream?.dj_user_id,
   });
@@ -38,6 +42,7 @@ export default function LiveDetailsPage() {
   const [followDj, { isLoading: followBusy }] = useFollowDjMutation();
   const [unfollowDj, { isLoading: unfollowBusy }] = useUnFollowDjMutation();
   const [tipOpen, setTipOpen] = useState(false);
+  const [liveViewers, setLiveViewers] = useState<number | null>(null);
 
   const [createStreamToken] = useCreateStreamTokenMutation();
   const [streamToken, setStreamToken] = useState<StreamTokenResponse | null>(
@@ -79,7 +84,7 @@ export default function LiveDetailsPage() {
 
   // Fan LiveKit join token — public endpoint, also returns chat endpoints.
   useEffect(() => {
-    if (!streamId || !me?.id || streamEnded) return undefined;
+    if (!streamId || !stream || !me?.id || streamEnded) return undefined;
     let stale = false;
     createStreamToken({
       stream_id: streamId,
@@ -98,6 +103,7 @@ export default function LiveDetailsPage() {
     };
   }, [
     streamId,
+    stream,
     me?.id,
     me?.display_name,
     me?.username,
@@ -120,20 +126,44 @@ export default function LiveDetailsPage() {
     currentUserId: me?.id,
     ticketUrl: streamToken?.chat_ticket_url,
     wsUrl: streamToken?.chat_ws_url,
-    enabled: !!streamId && !!me?.id && !streamEnded,
+    enabled: !!streamId && !!stream && !!me?.id && !streamEnded,
   });
 
   const isEnded = streamEnded || roomClosed;
 
   const streamImage =
     "https://images.unsplash.com/photo-1574391884720-bbc3740c59d1?q=80&w=1600&auto=format&fit=crop";
-  const streamViewers = stream?.peak_listeners
-    ? stream.peak_listeners.toLocaleString()
-    : "0";
+  const streamViewers = (
+    liveViewers ??
+    stream?.peak_listeners ??
+    0
+  ).toLocaleString();
   const djName = stream?.dj_name || dj?.display_name || "Live DJ";
   const djAvatar =
     dj?.avatar_url ||
     "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?q=80&w=100&auto=format&fit=crop";
+
+  if (!streamLoading && (streamError || !stream)) {
+    return (
+      <div className="pb-6">
+        <div className="flex min-h-[50vh] flex-col items-center justify-center gap-4 rounded-2xl border border-[#1e2536] bg-[#0d1117] px-6 text-center">
+          <h1 className="text-xl font-semibold text-white">
+            Stream not found or has ended
+          </h1>
+          <p className="max-w-md text-sm text-[#8b95b0]">
+            This stream isn&apos;t available. Check out who&apos;s live right
+            now instead.
+          </p>
+          <Link
+            href="/live"
+            className="rounded-xl bg-[#8b5cf6] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#7c4ddb]"
+          >
+            Go to Live Now
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="pb-6">
@@ -154,6 +184,7 @@ export default function LiveDetailsPage() {
               token={streamToken?.token}
               posterUrl={streamImage}
               ended={isEnded}
+              onViewerCountChange={setLiveViewers}
             />
 
             <div className="pointer-events-none absolute left-4 top-4 flex items-center gap-3">

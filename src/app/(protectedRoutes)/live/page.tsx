@@ -46,7 +46,10 @@ export default function LiveNowPage() {
   const [activeGenre, setActiveGenre] = useState("All Genres");
   const [sortBy, setSortBy] = useState<SortOption>("viewers");
   const [searchQuery, setSearchQuery] = useState("");
-  const { data, isLoading } = useGetStreamsQuery();
+  const { data, isLoading } = useGetStreamsQuery(undefined, {
+    pollingInterval: 30_000,
+    refetchOnMountOrArgChange: true,
+  });
 
   const rawLiveStreams = data?.live || [];
   const totalLiveBroadcasts = rawLiveStreams.length;

@@ -32,59 +32,11 @@ interface Notification {
   actionUrl?: string;
 }
 
-const mockNotifications: Notification[] = [
-  {
-    id: "1",
-    type: "live",
-    title: "DJ Apex is Live",
-    message: "Jump in now to hear his exclusive set.",
-    time: "Just now",
-    isRead: false,
-    avatar:
-      "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?q=80&w=100&auto=format&fit=crop",
-    djName: "DJ Apex",
-    actionUrl: "/live/1",
-  },
-  {
-    id: "2",
-    type: "booking_confirmed",
-    title: "Booking Confirmed",
-    message: "Sarah Beats accepted your booking request for Friday night.",
-    time: "1h ago",
-    isRead: false,
-    avatar:
-      "https://images.unsplash.com/photo-1494790108377-be9c29b29330?q=80&w=100&auto=format&fit=crop",
-    djName: "Sarah Beats",
-    actionUrl: "/bookings",
-  },
-  {
-    id: "3",
-    type: "upcoming_event",
-    title: "Upcoming Event",
-    message: "Your private event with Marcus Vibe starts in 24 hours.",
-    time: "3h ago",
-    isRead: true,
-    actionUrl: "/bookings",
-  },
-  {
-    id: "4",
-    type: "badge_earned",
-    title: "Top Tipper Badge Earned",
-    message: "You've been recognized as a top supporter on the platform.",
-    time: "1d ago",
-    isRead: true,
-  },
-  {
-    id: "5",
-    type: "platform_update",
-    title: "New House DJs",
-    message:
-      "We've added 5 new featured DJs in the House genre. Check them out!",
-    time: "2d ago",
-    isRead: true,
-    actionUrl: "/djs",
-  },
-];
+/**
+ * The in-app notification feed is not exposed by the API yet (BUG-026/053),
+ * so nothing is shown rather than placeholder items.
+ */
+const notifications: Notification[] = [];
 
 type TabType = "all" | "unread";
 
@@ -214,12 +166,12 @@ function NotificationItem({ notification }: { notification: Notification }) {
 export default function NotificationsPage() {
   const [activeTab, setActiveTab] = useState<TabType>("all");
 
-  const unreadCount = mockNotifications.filter((n) => !n.isRead).length;
+  const unreadCount = notifications.filter((n) => !n.isRead).length;
 
   const filteredNotifications =
     activeTab === "all"
-      ? mockNotifications
-      : mockNotifications.filter((n) => !n.isRead);
+      ? notifications
+      : notifications.filter((n) => !n.isRead);
 
   return (
     <div className="pb-10">
@@ -271,7 +223,7 @@ export default function NotificationsPage() {
             </h3>
             <p className="text-sm text-[#6b7280]">
               {activeTab === "all"
-                ? "You're all caught up!"
+                ? "Booking updates and live alerts will appear here."
                 : "No unread notifications."}
             </p>
           </div>

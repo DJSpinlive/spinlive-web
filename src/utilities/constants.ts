@@ -13,6 +13,9 @@ export const ENV_VARS = {
     process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY?.trim() ?? "",
 } as const;
 
+/** Support inbox (same address as the Terms page). */
+export const SUPPORT_EMAIL = "support@spinlivepro.com";
+
 /** T&C version sent at sign-up; bump with the terms page's "last updated" date. */
 export const TERMS_VERSION = "2026-09-19";
 

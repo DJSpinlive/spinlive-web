@@ -7,9 +7,8 @@ import {
   useGetMyFavoriteDjsQuery,
   useGetMyFollowedDjsQuery,
 } from "@/store/api";
-import type { User } from "@/types/user.types";
 
-import { type DJ, DJCard } from "../../_components/DJCard";
+import { DJCard, mapUserToDjCard } from "../../_components/DJCard";
 
 type TabType = "following" | "favorites";
 
@@ -17,18 +16,6 @@ const tabs: { id: TabType; label: string }[] = [
   { id: "following", label: "Following" },
   { id: "favorites", label: "Favourites" },
 ];
-
-function mapUserToDjCard(user: User): DJ {
-  return {
-    id: user.id,
-    name: user.display_name || "Unnamed DJ",
-    avatar: user.avatar_url || undefined,
-    genres: user.genres?.length ? user.genres : ["All Genres"],
-    rating: user.rating_avg || 0,
-    reviewCount: user.rating_count || 0,
-    hourlyRate: user.hourly_rate || 0,
-  };
-}
 
 export default function MyDjsPage() {
   const [activeTab, setActiveTab] = useState<TabType>("following");

@@ -2,7 +2,6 @@
 
 import { yupResolver } from "@hookform/resolvers/yup";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { ChangeEvent, useEffect, useRef, useState } from "react";
 import { SubmitHandler, useForm } from "react-hook-form";
 import * as yup from "yup";
@@ -23,8 +22,11 @@ import { getErrorMessage } from "@/utilities/helpers";
 const AVATAR_FALLBACK =
   "https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?q=80&w=200&auto=format&fit=crop";
 
+/** Upload limit enforced before sending; large files otherwise hang. */
+const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
+const AVATAR_UPLOAD_TIMEOUT_MS = 30_000;
+
 interface EditProfileFormValues {
-  displayName: string;
   firstName: string;
   lastName: string;
   dateOfBirth: string;
@@ -42,25 +44,19 @@ function todayIsoDate(): string {
 }
 
 const editProfileSchema: yup.ObjectSchema<EditProfileFormValues> = yup.object({
-  displayName: yup
-    .string()
-    .defined()
-    .trim()
-    .max(120, "Full name must be at most 120 characters")
-    .test(
-      "min-if-provided",
-      "Full name must be at least 2 characters when provided",
-      (v) => v.length === 0 || v.length >= 2
-    ),
   firstName: yup
     .string()
     .defined()
     .trim()
+    .required("First name is required")
+    .min(2, "First name must be at least 2 characters")
     .max(80, "First name must be at most 80 characters"),
   lastName: yup
     .string()
     .defined()
     .trim()
+    .required("Last name is required")
+    .min(2, "Last name must be at least 2 characters")
     .max(80, "Last name must be at most 80 characters"),
   dateOfBirth: yup
     .string()
@@ -89,10 +85,13 @@ const editProfileSchema: yup.ObjectSchema<EditProfileFormValues> = yup.object({
 });
 
 function defaultValuesFromUser(user: User): EditProfileFormValues {
+  /** Older accounts only have `display_name`; split it to seed first/last. */
+  const [fallbackFirst = "", ...rest] = (user.display_name ?? "")
+    .trim()
+    .split(/\s+/);
   return {
-    displayName: user.display_name?.trim() ?? "",
-    firstName: user.first_name?.trim() ?? "",
-    lastName: user.last_name?.trim() ?? "",
+    firstName: user.first_name?.trim() || fallbackFirst,
+    lastName: user.last_name?.trim() || rest.join(" "),
     dateOfBirth: user.date_of_birth?.slice(0, 10) ?? "",
     email: user.email ?? "",
     city: user.location?.trim() ?? "",
@@ -101,7 +100,6 @@ function defaultValuesFromUser(user: User): EditProfileFormValues {
 }
 
 export default function EditProfilePage() {
-  const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const hydratedUserIdRef = useRef<string | null>(null);
 
@@ -111,6 +109,7 @@ export default function EditProfilePage() {
     useUploadUserAvatarMutation();
 
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [saveSuccess, setSaveSuccess] = useState(false);
   const [avatarError, setAvatarError] = useState<string | null>(null);
 
   const {
@@ -122,7 +121,6 @@ export default function EditProfilePage() {
   } = useForm<EditProfileFormValues>({
     resolver: yupResolver(editProfileSchema),
     defaultValues: {
-      displayName: "",
       firstName: "",
       lastName: "",
       dateOfBirth: "",
@@ -140,10 +138,9 @@ export default function EditProfilePage() {
     reset(defaultValuesFromUser(user));
   }, [user, reset]);
 
-  const watchedDisplayName = watch("displayName");
-  const displayNameHeading = watchedDisplayName?.trim().length
-    ? watchedDisplayName.trim()
-    : "Your profile";
+  const watchedName =
+    `${watch("firstName") ?? ""} ${watch("lastName") ?? ""}`.trim();
+  const displayNameHeading = watchedName.length ? watchedName : "Your profile";
 
   const triggerAvatarPick = () => fileInputRef.current?.click();
 
@@ -156,19 +153,31 @@ export default function EditProfilePage() {
       setAvatarError("Please choose an image file.");
       return;
     }
+    if (file.size > MAX_AVATAR_BYTES) {
+      setAvatarError("Photo must be 5 MB or smaller.");
+      return;
+    }
 
     setAvatarError(null);
+    const formData = new FormData();
+    formData.append("file", file);
+    const upload = uploadAvatar(formData);
+    const timer = setTimeout(() => upload.abort(), AVATAR_UPLOAD_TIMEOUT_MS);
     try {
-      const formData = new FormData();
-      formData.append("file", file);
-      await uploadAvatar(formData).unwrap();
+      await upload.unwrap();
     } catch (error: unknown) {
+      if ((error as { name?: string })?.name === "AbortError") {
+        setAvatarError("Upload timed out. Try a smaller photo.");
+        return;
+      }
       setAvatarError(
         getErrorMessage(error, {
           fallbackMessage:
             "Could not upload photo. Try again or pick another image.",
         })
       );
+    } finally {
+      clearTimeout(timer);
     }
   };
 
@@ -176,23 +185,24 @@ export default function EditProfilePage() {
     if (!user) return;
 
     setSaveError(null);
+    setSaveSuccess(false);
     try {
-      const displayNameTrimmed = values.displayName.trim();
       const firstNameTrimmed = values.firstName.trim();
       const lastNameTrimmed = values.lastName.trim();
       const bioTrimmed = values.bio.trim();
       const cityTrimmed = values.city.trim();
       await updateUser({
-        display_name:
-          displayNameTrimmed.length > 0 ? displayNameTrimmed : undefined,
-        first_name: firstNameTrimmed.length > 0 ? firstNameTrimmed : null,
-        last_name: lastNameTrimmed.length > 0 ? lastNameTrimmed : null,
+        /** Full name is always derived so it can't disagree with first/last. */
+        display_name: `${firstNameTrimmed} ${lastNameTrimmed}`,
+        first_name: firstNameTrimmed,
+        last_name: lastNameTrimmed,
         date_of_birth: values.dateOfBirth || null,
         bio: bioTrimmed,
         location: cityTrimmed.length > 0 ? cityTrimmed : undefined,
       }).unwrap();
 
-      router.push("/profile");
+      setSaveSuccess(true);
+      reset(values);
     } catch (error: unknown) {
       setSaveError(
         getErrorMessage(error, {
@@ -293,7 +303,19 @@ export default function EditProfilePage() {
         <form
           className="space-y-6 rounded-2xl border border-[#1e2536] bg-[#0d1117] p-6"
           onSubmit={handleSubmit(onSubmit)}
+          noValidate
         >
+          {saveSuccess ? (
+            <p
+              role="status"
+              className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-300"
+            >
+              Profile updated.{" "}
+              <Link href="/profile" className="font-semibold underline">
+                Back to profile
+              </Link>
+            </p>
+          ) : null}
           {saveError ? (
             <p className="rounded-xl border border-[#7f1d1d]/50 bg-[#450a0a]/40 px-4 py-3 text-sm text-[#fca5a5]">
               {saveError}
@@ -301,12 +323,6 @@ export default function EditProfilePage() {
           ) : null}
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <FormInput
-              {...register("displayName")}
-              label="Full name"
-              placeholder="Enter your full name"
-              error={errors.displayName?.message}
-            />
             <FormInput
               {...register("firstName")}
               label="First name"

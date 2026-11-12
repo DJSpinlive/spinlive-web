@@ -243,8 +243,8 @@ export default function PreferencesPage() {
                 />
               </div>
               <p className="mt-4 text-[11px] leading-relaxed text-[#6b7280]">
-                Discovery switches are saved on this device until the backend
-                exposes them — genre choices sync to your account.
+                Discovery switches apply on this device. Genre choices are saved
+                to your account.
               </p>
             </div>
           ) : null}

@@ -10,6 +10,9 @@ import {
   RatingStarSolidIcon,
   VerifiedCircleIcon,
 } from "@/components/assets";
+import { TipModal } from "@/components/payments/tip-modal";
+import { genreSlugToLabel } from "@/constants/genre-discovery";
+import { useGetBookingsQuery } from "@/store/api/bookingsApi";
 import {
   useDjDetailQuery,
   useEditMyReviewMutation,
@@ -21,7 +24,9 @@ import {
   useUnFavoriteDjMutation,
   useUnFollowDjMutation,
 } from "@/store/api/djApi";
+import { useGetStreamsQuery } from "@/store/api/streamsApi";
 import { useGetUserQuery } from "@/store/api/userApi";
+import { parseBookingEnd } from "@/utilities/booking-helpers";
 import {
   bookingCountFromUser,
   djAvatarFallback,
@@ -30,8 +35,9 @@ import {
   formatCompact,
   formatReviewDate,
   formatUsdHourly,
+  hasValidHourlyRate,
+  isDjBookable,
   isFollowingFromUser,
-  reviewAuthorId,
   reviewAuthorLabel,
   reviewBody,
   reviewKeyFor,
@@ -66,6 +72,30 @@ export default function DjProfilePage() {
   } = useGetDjReviewsQuery({ djId }, { skip: !validId });
 
   const { data: currentUser } = useGetUserQuery();
+  /** `is_live` on the profile can be stale; the streams list is the source of truth. */
+  const { data: streamsData } = useGetStreamsQuery(undefined, {
+    pollingInterval: 30_000,
+    refetchOnMountOrArgChange: true,
+  });
+  const liveStream = useMemo(
+    () => streamsData?.live.find((s) => s.dj_user_id === djId),
+    [streamsData, djId]
+  );
+  const liveStreamId = liveStream ? liveStream.id || liveStream.stream_id : "";
+  const isLive = Boolean(liveStreamId);
+  const [tipOpen, setTipOpen] = useState(false);
+
+  /** Reviews are limited to listeners with a completed booking with this DJ. */
+  const { data: myBookings = [] } = useGetBookingsQuery({});
+  const hasCompletedBooking = useMemo(() => {
+    const now = new Date();
+    return myBookings.some(
+      (b) =>
+        b.djId === djId &&
+        (b.status === "completed" ||
+          (b.status === "confirmed" && parseBookingEnd(b) < now))
+    );
+  }, [myBookings, djId]);
   const { data: relationship } = useGetDjRelationshipQuery(djId, {
     skip: !validId,
   });
@@ -136,15 +166,8 @@ export default function DjProfilePage() {
 
   const hourlyLabel = useMemo(() => {
     const rate = dj?.hourly_rate;
-    if (
-      rate === null ||
-      rate === undefined ||
-      !Number.isFinite(rate) ||
-      rate <= 0
-    ) {
-      return "Rate on request";
-    }
-    return `${formatUsdHourly(rate)}/hr`;
+    if (!hasValidHourlyRate(rate)) return "Rate on request";
+    return `${formatUsdHourly(rate as number)}/hr`;
   }, [dj?.hourly_rate]);
 
   /** Relationship is the source of truth; the profile flag covers the first load. */
@@ -190,23 +213,26 @@ export default function DjProfilePage() {
     }
   }, [dj, djId, validId, isFollowing, followDj, unfollowDj]);
 
+  const bookable = isDjBookable(dj);
+
   const handleBook = useCallback(() => {
-    if (!validId) return;
+    if (!validId || !bookable) return;
     router.push(`/djs/${djId}/book`);
-  }, [router, djId, validId]);
+  }, [router, djId, validId, bookable]);
 
   const handleWatchLive = useCallback(() => {
-    router.push("/live");
-  }, [router]);
+    if (!liveStreamId) return;
+    router.push(`/live/${liveStreamId}`);
+  }, [router, liveStreamId]);
 
-  /** Tips are tied to a stream, so they are sent from the live page. */
+  /** Tips are tied to a live stream. */
   const handleTip = useCallback(() => {
-    if (dj?.is_live) {
-      handleWatchLive();
+    if (liveStreamId) {
+      setTipOpen(true);
       return;
     }
     setBanner("Tips can be sent while this DJ is streaming live.");
-  }, [dj?.is_live, handleWatchLive]);
+  }, [liveStreamId]);
 
   const submitReview = useCallback(async () => {
     const text = reviewDraft.trim();
@@ -372,14 +398,14 @@ export default function DjProfilePage() {
         <section className="flex flex-col items-center pt-4 text-center">
           <button
             type="button"
-            disabled={!dj.is_live}
-            onClick={() => dj.is_live && handleWatchLive()}
-            className={`relative outline-none ${dj.is_live ? "cursor-pointer" : ""}`}
-            aria-label={dj.is_live ? "Watch live" : undefined}
+            disabled={!isLive}
+            onClick={() => isLive && handleWatchLive()}
+            className={`relative outline-none ${isLive ? "cursor-pointer" : ""}`}
+            aria-label={isLive ? "Watch live" : undefined}
           >
             <span
               className={`inline-flex rounded-full p-1 ${
-                dj.is_live ? "ring-4 ring-[#dc2626]" : "ring-4 ring-[#1e2536]"
+                isLive ? "ring-4 ring-[#dc2626]" : "ring-4 ring-[#1e2536]"
               }`}
             >
               <span className="overflow-hidden rounded-full bg-[#0d1117]">
@@ -393,7 +419,7 @@ export default function DjProfilePage() {
                 />
               </span>
             </span>
-            {dj.is_live ? (
+            {isLive ? (
               <span className="absolute bottom-2 left-1/2 flex -translate-x-1/2 rounded-lg border-2 border-[#070b12] bg-[#dc2626] px-2.5 py-0.5 text-[11px] font-extrabold tracking-wide text-white">
                 LIVE
               </span>
@@ -448,10 +474,8 @@ export default function DjProfilePage() {
           </div>
           <div className="flex flex-col items-center justify-center border-l border-[#1e2536] px-1">
             <span className="text-lg font-extrabold text-white">
-              {dj.hourly_rate != null &&
-              Number.isFinite(dj.hourly_rate) &&
-              dj.hourly_rate > 0
-                ? formatUsdHourly(dj.hourly_rate)
+              {hasValidHourlyRate(dj.hourly_rate)
+                ? formatUsdHourly(dj.hourly_rate as number)
                 : "—"}
             </span>
             <span className="mt-1 text-[12px] text-[#8b95b0]">per hour</span>
@@ -475,10 +499,16 @@ export default function DjProfilePage() {
           <button
             type="button"
             onClick={handleBook}
-            className="flex min-h-11 min-w-[180px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#8b5cf6] px-4 text-sm font-bold text-white transition hover:bg-[#7c3aed]"
+            disabled={!bookable}
+            title={
+              bookable
+                ? undefined
+                : "This DJ hasn't finished setting up bookings"
+            }
+            className="flex min-h-11 min-w-[180px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#8b5cf6] px-4 text-sm font-bold text-white transition hover:bg-[#7c3aed] disabled:cursor-not-allowed disabled:opacity-50"
           >
             <span aria-hidden>📅</span>
-            Book DJ · {hourlyLabel}
+            {bookable ? `Book DJ · ${hourlyLabel}` : "Not yet bookable"}
           </button>
           <button
             type="button"
@@ -508,7 +538,7 @@ export default function DjProfilePage() {
           </button>
         </section>
 
-        {dj.is_live ? (
+        {isLive ? (
           <button
             type="button"
             onClick={handleWatchLive}
@@ -548,7 +578,7 @@ export default function DjProfilePage() {
                     }`}
                     title={shared ? "You like this genre too" : undefined}
                   >
-                    {genre}
+                    {genreSlugToLabel(genre)}
                   </span>
                 );
               })}
@@ -575,14 +605,20 @@ export default function DjProfilePage() {
               {reviewsFetching ? (
                 <div className="h-4 w-4 animate-spin rounded-full border-2 border-[#8b5cf6] border-t-transparent" />
               ) : null}
-              <button
-                type="button"
-                onClick={openReviewModal}
-                className="text-sm font-semibold"
-                style={{ color: ACCENT }}
-              >
-                {isEditingReview ? "Edit your review" : "Write review"}
-              </button>
+              {isEditingReview || hasCompletedBooking ? (
+                <button
+                  type="button"
+                  onClick={openReviewModal}
+                  className="text-sm font-semibold"
+                  style={{ color: ACCENT }}
+                >
+                  {isEditingReview ? "Edit your review" : "Write review"}
+                </button>
+              ) : (
+                <span className="text-xs text-[#8b95b0]">
+                  Book this DJ to leave a review
+                </span>
+              )}
             </div>
           </div>
 
@@ -593,7 +629,6 @@ export default function DjProfilePage() {
               {reviews.map((r, idx) => {
                 const body = reviewBody(r);
                 const author = reviewAuthorLabel(r);
-                const authorId = reviewAuthorId(r);
                 const dateStr = formatReviewDate(r.created_at ?? null);
                 const stars = reviewStarCount(r);
                 const reviewKey = reviewKeyFor(r, idx);
@@ -638,14 +673,6 @@ export default function DjProfilePage() {
                             </span>
                           ) : null}
                         </div>
-                        {authorId ? (
-                          <p
-                            className="truncate text-xs text-[#5f6983]"
-                            title={authorId}
-                          >
-                            ID {authorId}
-                          </p>
-                        ) : null}
                         <div className="mt-1 flex gap-0.5" aria-hidden>
                           {Array.from({ length: stars }, (_, starIdx) => (
                             <RatingStarSolidIcon
@@ -672,6 +699,18 @@ export default function DjProfilePage() {
       <div className="mx-auto mt-6 max-w-3xl">
         <DjEventReviews djId={djId} />
       </div>
+
+      {tipOpen && liveStreamId ? (
+        <TipModal
+          streamId={liveStreamId}
+          djName={displayName}
+          onClose={() => setTipOpen(false)}
+          onSent={(message) => {
+            setTipOpen(false);
+            setBanner(message);
+          }}
+        />
+      ) : null}
 
       {reviewModalOpen ? (
         <div

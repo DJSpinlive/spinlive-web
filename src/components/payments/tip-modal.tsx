@@ -36,6 +36,14 @@ export function TipModal({ streamId, djName, onClose, onSent }: TipModalProps) {
   const selectedMinor = customAmount
     ? Math.round(Number(customAmount) * 100)
     : amountMinor;
+  const amountValid =
+    Number.isInteger(selectedMinor) &&
+    selectedMinor >= 100 &&
+    selectedMinor <= MAX_TIP_MINOR;
+  const amountHint =
+    customAmount && !amountValid
+      ? "Enter an amount between $1 and $1,000."
+      : null;
 
   const sentMessage = (tip: CreateTipResponse) => {
     const label = formatMinorAmount(
@@ -49,16 +57,12 @@ export function TipModal({ streamId, djName, onClose, onSent }: TipModalProps) {
 
   const handleSubmit = async () => {
     setError(null);
-    if (!isStripeConfigured) {
-      setError(STRIPE_NOT_CONFIGURED_MESSAGE);
+    if (!amountValid) {
+      setError("Enter an amount between $1 and $1,000.");
       return;
     }
-    if (
-      !Number.isInteger(selectedMinor) ||
-      selectedMinor < 100 ||
-      selectedMinor > MAX_TIP_MINOR
-    ) {
-      setError("Enter an amount between $1 and $1,000.");
+    if (!isStripeConfigured) {
+      setError(STRIPE_NOT_CONFIGURED_MESSAGE);
       return;
     }
     try {
@@ -156,12 +160,19 @@ export function TipModal({ streamId, djName, onClose, onSent }: TipModalProps) {
             placeholder="25.00"
             value={customAmount}
             disabled={isLoading}
-            onChange={(e) => setCustomAmount(e.target.value)}
+            onChange={(e) => {
+              setError(null);
+              setCustomAmount(e.target.value);
+            }}
+            aria-invalid={Boolean(amountHint)}
             className="h-11 w-full rounded-xl border border-[#1e2536] bg-[#0d1117] px-3 text-[15px] text-[#e7ecff] outline-none placeholder:text-[#5f6983] focus:border-[#6366f1]"
           />
         </label>
+        {amountHint ? (
+          <p className="mt-2 text-sm text-[#fca5a5]">{amountHint}</p>
+        ) : null}
 
-        {error ? (
+        {error && error !== amountHint ? (
           <p
             role="alert"
             className="mt-3 rounded-lg border border-[#f87171]/50 bg-[#3c1f2a]/60 px-3 py-2 text-sm text-[#fecaca]"
@@ -181,13 +192,13 @@ export function TipModal({ streamId, djName, onClose, onSent }: TipModalProps) {
           </button>
           <button
             type="button"
-            disabled={isLoading}
+            disabled={isLoading || !amountValid}
             onClick={handleSubmit}
             className="rounded-xl bg-[#8b5cf6] px-5 py-2 text-[15px] font-bold text-white transition hover:bg-[#7c3aed] disabled:opacity-50"
           >
             {isLoading
               ? "Starting…"
-              : `Tip ${Number.isFinite(selectedMinor) && selectedMinor > 0 ? formatMinorAmount(selectedMinor, TIP_CURRENCY) : ""}`}
+              : `Tip ${amountValid ? formatMinorAmount(selectedMinor, TIP_CURRENCY) : ""}`}
           </button>
         </div>
       </div>

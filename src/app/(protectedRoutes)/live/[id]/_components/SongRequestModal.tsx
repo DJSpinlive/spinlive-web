@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { FormEvent, useState } from "react";
 
 import { RequestSubmitPayload } from "@/types/chat.types";
 
@@ -19,13 +19,21 @@ export function SongRequestModal({
   const [artist, setArtist] = useState("");
   const [note, setNote] = useState("");
   const [failed, setFailed] = useState(false);
+  const [sent, setSent] = useState(false);
 
   if (!open) return null;
 
-  const handleSubmit = () => {
+  const handleClose = () => {
+    setSent(false);
+    setFailed(false);
+    onClose();
+  };
+
+  const handleSubmit = (e?: FormEvent<HTMLFormElement>) => {
+    e?.preventDefault();
     if (!title.trim()) return;
-    const sent = onSubmit({ title, artist, note });
-    if (!sent) {
+    const ok = onSubmit({ title, artist, note });
+    if (!ok) {
       setFailed(true);
       return;
     }
@@ -33,19 +41,48 @@ export function SongRequestModal({
     setArtist("");
     setNote("");
     setFailed(false);
-    onClose();
+    setSent(true);
   };
+
+  if (sent) {
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+        <div
+          role="status"
+          className="w-full max-w-md rounded-2xl border border-[#1e2536] bg-[#0d1117] p-6 text-center"
+        >
+          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-emerald-500/15 text-2xl text-emerald-400">
+            ✓
+          </div>
+          <h3 className="text-lg font-semibold text-white">Request sent</h3>
+          <p className="mt-2 text-sm text-[#8b95b0]">
+            The DJ will see your request in their queue.
+          </p>
+          <button
+            type="button"
+            onClick={handleClose}
+            className="mt-5 w-full rounded-xl bg-[#8b5cf6] py-3 text-sm font-semibold text-white transition hover:bg-[#7c4ddb]"
+          >
+            Done
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
-      <div className="w-full max-w-md rounded-2xl border border-[#1e2536] bg-[#0d1117] p-6">
+      <form
+        onSubmit={handleSubmit}
+        className="w-full max-w-md rounded-2xl border border-[#1e2536] bg-[#0d1117] p-6"
+      >
         <div className="mb-4 flex items-center justify-between">
           <h3 className="text-lg font-semibold text-white">
             🎵 Request a Song
           </h3>
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleClose}
             className="text-[#6b7280] transition hover:text-white"
             aria-label="Close"
           >
@@ -105,14 +142,13 @@ export function SongRequestModal({
         ) : null}
 
         <button
-          type="button"
-          onClick={handleSubmit}
+          type="submit"
           disabled={!title.trim()}
           className="mt-5 w-full rounded-xl bg-[#8b5cf6] py-3 text-sm font-semibold text-white transition hover:bg-[#7c4ddb] disabled:cursor-not-allowed disabled:opacity-50"
         >
           Send Request
         </button>
-      </div>
+      </form>
     </div>
   );
 }

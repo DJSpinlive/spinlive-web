@@ -53,9 +53,14 @@ export function parseBookingEnd(b: Booking): Date {
   return end;
 }
 
+/** An unaccepted request whose event start has passed can no longer happen. */
+export function isBookingRequestExpired(b: Booking, now = new Date()): boolean {
+  return PENDING.includes(b.status) && parseBookingStart(b) <= now;
+}
+
 export function bookingListTab(b: Booking, now = new Date()): BookingListTab {
   if (PENDING.includes(b.status)) {
-    return "pending";
+    return isBookingRequestExpired(b, now) ? "past" : "pending";
   }
   if (PAST_STATUSES.includes(b.status)) {
     return "past";
@@ -139,6 +144,7 @@ export type BookingUiStatus =
   | "cancelled";
 
 export function bookingUiStatus(b: Booking): BookingUiStatus {
+  if (isBookingRequestExpired(b)) return "cancelled";
   if (PENDING.includes(b.status)) return "pending";
   if (b.status === "confirmed") return "confirmed";
   if (b.status === "completed") return "completed";
@@ -173,7 +179,24 @@ export function bookingStatusLabel(status: Booking["status"]): string {
 }
 
 export function bookingStatusHeadline(b: Booking): string {
+  if (isBookingRequestExpired(b)) return "Expired";
   return bookingStatusLabel(b.status);
+}
+
+/** Human label for who changed a booking's status. */
+export function bookingActorLabel(role: string | null | undefined): string {
+  switch (role) {
+    case "end_user":
+      return "you";
+    case "dj":
+      return "the DJ";
+    case "admin":
+      return "SpinLive support";
+    case "system":
+      return "SpinLive";
+    default:
+      return "";
+  }
 }
 
 export function inferLocationType(
@@ -246,14 +269,15 @@ export interface AvailabilitySlotPick {
   startMinutesFromMidnight: number;
   label: string;
   disabled: boolean;
-  disabledReason?: "booked" | "blocked";
+  disabledReason?: "booked" | "blocked" | "past" | "requested";
 }
 
 export const DEFAULT_BOOKING_SLOT_START_INTERVAL_MINUTES = 60;
 
 /**
- * Build grid from `BookingAvailability.availableSlots[0]` (window for the whole day).
- * Starts every `slotStartIntervalMinutes`; each candidate is checked against booked/blocked overlaps for `bookingDurationMinutes`.
+ * Build start-time picks from every window in `BookingAvailability.availableSlots`
+ * (a DJ can have several windows on one day). Each candidate is checked against
+ * booked/blocked overlaps, the viewer's own open requests, and the current time.
  */
 export function buildAvailabilitySlotPicks(
   availability:
@@ -266,54 +290,97 @@ export function buildAvailabilitySlotPicks(
   options: {
     bookingDurationMinutes: number;
     slotStartIntervalMinutes?: number;
+    /** Starts before this minute of the day are disabled (today). */
+    earliestStartMinute?: number;
+    /** The viewer's own open requests for this DJ on this date. */
+    requestedSlots?: AvailabilityWindow[];
   }
 ): AvailabilitySlotPick[] {
   const slotStep =
     options.slotStartIntervalMinutes ??
     DEFAULT_BOOKING_SLOT_START_INTERVAL_MINUTES;
-
-  const firstWindow = availability?.availableSlots?.[0];
-  if (!firstWindow) return [];
-
-  let rangeEnd = parseTimeOfDayToMinutes(firstWindow.endTime);
-  const rangeStart = parseTimeOfDayToMinutes(firstWindow.startTime);
-  /* Same-day malformed window fallback */
-  if (rangeEnd <= rangeStart) {
-    rangeEnd = Math.min(rangeStart + slotStep, 24 * 60);
-  }
+  const windows = availability?.availableSlots ?? [];
+  const { bookingDurationMinutes } = options;
+  if (!windows.length || bookingDurationMinutes < 1) return [];
 
   const busy = busyIntervalsFromBookedAndBlockedSlots(
-    availability.bookedSlots,
-    availability.blockedSlots
+    availability?.bookedSlots,
+    availability?.blockedSlots
   );
+  const requested = (options.requestedSlots ?? [])
+    .map((w) => ({
+      start: parseTimeOfDayToMinutes(w.startTime),
+      end: parseTimeOfDayToMinutes(w.endTime),
+    }))
+    .map((w) => ({ ...w, end: w.end > w.start ? w.end : 24 * 60 }));
 
-  const usable = rangeEnd - rangeStart;
-  const { bookingDurationMinutes } = options;
-  if (usable < bookingDurationMinutes || bookingDurationMinutes < 1) {
-    return [];
-  }
+  const picks = new Map<number, AvailabilitySlotPick>();
 
-  const count = Math.floor((usable - bookingDurationMinutes) / slotStep) + 1;
+  windows.forEach((window) => {
+    const rangeStart = parseTimeOfDayToMinutes(window.startTime);
+    let rangeEnd = parseTimeOfDayToMinutes(window.endTime);
+    /* "23:59" means end of day. */
+    if (rangeEnd >= 24 * 60 - 1) rangeEnd = 24 * 60;
+    if (rangeEnd <= rangeStart) return;
 
-  return Array.from({ length: count }, (_, i) => {
-    const bookingStart = rangeStart + i * slotStep;
-    const bookingEnd = bookingStart + bookingDurationMinutes;
-    const blocking = busy.find((chunk) =>
-      timeIntervalsOverlapHalfOpen(
-        bookingStart,
-        bookingEnd,
-        chunk.start,
-        chunk.end
-      )
-    );
+    const usable = rangeEnd - rangeStart;
+    if (usable < bookingDurationMinutes) return;
+    const count = Math.floor((usable - bookingDurationMinutes) / slotStep) + 1;
 
-    return {
-      startMinutesFromMidnight: bookingStart,
-      label: formatMinutesFromMidnightPickLabel(bookingStart),
-      disabled: Boolean(blocking),
-      disabledReason: blocking?.kind,
-    };
+    for (let i = 0; i < count; i += 1) {
+      const bookingStart = rangeStart + i * slotStep;
+      const bookingEnd = bookingStart + bookingDurationMinutes;
+      if (!picks.has(bookingStart)) {
+        const blocking = busy.find((chunk) =>
+          timeIntervalsOverlapHalfOpen(
+            bookingStart,
+            bookingEnd,
+            chunk.start,
+            chunk.end
+          )
+        );
+        const isRequested = requested.some((r) =>
+          timeIntervalsOverlapHalfOpen(bookingStart, bookingEnd, r.start, r.end)
+        );
+        const isPast =
+          options.earliestStartMinute != null &&
+          bookingStart < options.earliestStartMinute;
+        let disabledReason: AvailabilitySlotPick["disabledReason"];
+        if (isPast) disabledReason = "past";
+        else if (blocking) disabledReason = blocking.kind;
+        else if (isRequested) disabledReason = "requested";
+
+        picks.set(bookingStart, {
+          startMinutesFromMidnight: bookingStart,
+          label: formatMinutesFromMidnightPickLabel(bookingStart),
+          disabled: Boolean(disabledReason),
+          disabledReason,
+        });
+      }
+    }
   });
+
+  return Array.from(picks.values()).sort(
+    (x, y) => x.startMinutesFromMidnight - y.startMinutesFromMidnight
+  );
+}
+
+/** Statuses that still hold a slot (an open request or a confirmed booking). */
+export const SLOT_HOLDING_STATUSES: Booking["status"][] = [
+  "pending_dj_review",
+  "awaiting_end_user_confirmation",
+  "awaiting_payment",
+  "confirmed",
+];
+
+/** Short label for the viewer's IANA time zone, e.g. "WAT (Africa/Lagos)". */
+export function localTimeZoneLabel(): string {
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  const short =
+    new Intl.DateTimeFormat("en-US", { timeZoneName: "short" })
+      .formatToParts(new Date())
+      .find((part) => part.type === "timeZoneName")?.value ?? "";
+  return short && short !== zone ? `${short} (${zone})` : zone;
 }
 
 export function buildTimeParts(d: Date): {
@@ -366,5 +433,5 @@ const CANCELLABLE: Booking["status"][] = [
 ];
 
 export function bookingCanCancel(b: Booking): boolean {
-  return CANCELLABLE.includes(b.status);
+  return CANCELLABLE.includes(b.status) && !isBookingRequestExpired(b);
 }

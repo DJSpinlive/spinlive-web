@@ -11,6 +11,8 @@ interface StreamPlayerProps {
   token?: string;
   posterUrl: string;
   ended?: boolean;
+  /** Live audience size from the LiveKit room (fans only, includes this viewer). */
+  onViewerCountChange?: (_count: number) => void;
 }
 
 /**
@@ -22,10 +24,13 @@ export function StreamPlayer({
   token,
   posterUrl,
   ended = false,
+  onViewerCountChange,
 }: StreamPlayerProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [state, setState] = useState<PlayerState>("connecting");
   const [muted, setMuted] = useState(true); // autoplay-safe default
+  const viewerCountRef = useRef(onViewerCountChange);
+  viewerCountRef.current = onViewerCountChange;
 
   useEffect(() => {
     if (ended) {
@@ -43,7 +48,21 @@ export function StreamPlayer({
       setState("playing");
     };
 
+    /** Viewers = this fan + remote participants who publish nothing (i.e. not the DJ/ingress). */
+    const reportViewers = () => {
+      if (cancelled) return;
+      let viewers = 1;
+      room.remoteParticipants.forEach((participant) => {
+        if (participant.trackPublications.size === 0) viewers += 1;
+      });
+      viewerCountRef.current?.(viewers);
+    };
+
     room.on(RoomEvent.TrackSubscribed, attachTrack);
+    room.on(RoomEvent.ParticipantConnected, reportViewers);
+    room.on(RoomEvent.ParticipantDisconnected, reportViewers);
+    room.on(RoomEvent.TrackPublished, reportViewers);
+    room.on(RoomEvent.TrackUnpublished, reportViewers);
     room.on(RoomEvent.Disconnected, () => {
       if (!cancelled) setState("ended");
     });
@@ -58,6 +77,7 @@ export function StreamPlayer({
       .connect(livekitUrl, token)
       .then(() => {
         if (cancelled) return;
+        reportViewers();
         // Attach tracks already published before we joined.
         room.remoteParticipants.forEach((participant) => {
           participant.trackPublications.forEach((publication) => {

@@ -4,15 +4,15 @@ import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
 
+import { genreMatches } from "@/constants/genre-discovery";
 import {
   useDiscoverDjsQuery,
   useGetRecommendedDjsQuery,
   useGetStreamsQuery,
 } from "@/store/api";
 import type { Stream } from "@/types/streams.types";
-import type { User } from "@/types/user.types";
 
-import { DJ, DJCard } from "../_components/DJCard";
+import { DJCard, mapUserToDjCard } from "../_components/DJCard";
 import { GenreTabs } from "../_components/GenreTabs";
 import { LiveStream, LiveStreamCard } from "../_components/LiveStreamCard";
 
@@ -36,17 +36,6 @@ const streamThumbs = [
   "https://images.unsplash.com/photo-1598387993441-a364f854c3e1?q=80&w=800&auto=format&fit=crop",
 ];
 
-const fallbackDjs: DJ[] = [
-  {
-    id: "1",
-    name: "Featured DJ",
-    genres: ["All Genres"],
-    rating: 4.8,
-    reviewCount: 0,
-    hourlyRate: 100,
-  },
-];
-
 function mapStreamToCard(stream: Stream, index: number): LiveStream {
   return {
     id: stream.id || stream.stream_id,
@@ -59,23 +48,17 @@ function mapStreamToCard(stream: Stream, index: number): LiveStream {
   };
 }
 
-function mapDjToCard(dj: User): DJ {
-  return {
-    id: dj.id,
-    name: dj.display_name || "Unnamed DJ",
-    avatar: dj.avatar_url || undefined,
-    genres: dj.genres?.length ? dj.genres : ["All Genres"],
-    rating: dj.rating_avg || 0,
-    reviewCount: dj.rating_count || 0,
-    hourlyRate: dj.hourly_rate || 0,
-  };
-}
-
 export default function HomePage() {
   const [activeGenre, setActiveGenre] = useState("All Genres");
-  const { data: streamsData, isLoading: streamsLoading } = useGetStreamsQuery();
+  const { data: streamsData, isLoading: streamsLoading } = useGetStreamsQuery(
+    undefined,
+    {
+      pollingInterval: 30_000,
+      refetchOnMountOrArgChange: true,
+    }
+  );
   const { data: djsData, isLoading: djsLoading } = useDiscoverDjsQuery({
-    limit: 12,
+    limit: 100,
     offset: 0,
   });
   const { data: recommendedData = [] } = useGetRecommendedDjsQuery({
@@ -83,7 +66,9 @@ export default function HomePage() {
   });
 
   const allLiveStreams = (streamsData?.live || []).map(mapStreamToCard);
-  const allDjs = (djsData?.djs || []).map(mapDjToCard);
+  const allDjs = (djsData?.djs || [])
+    .map(mapUserToDjCard)
+    .filter((dj) => dj.bookable);
 
   const liveStreams = allLiveStreams
     .filter(
@@ -94,20 +79,19 @@ export default function HomePage() {
     )
     .slice(0, 4);
 
-  const djs = (allDjs.length ? allDjs : fallbackDjs)
+  const djs = allDjs
     .filter(
       (dj) =>
         activeGenre === "All Genres" ||
-        dj.genres.some((genre) =>
-          genre.toLowerCase().includes(activeGenre.toLowerCase())
-        )
+        dj.genres.some((genre) => genreMatches(genre, activeGenre))
     )
     .slice(0, 4);
 
   /** Only DJs sharing at least one genre with the viewer count as recommended. */
   const recommendedDjs = recommendedData
     .filter((dj) => dj.shared_genres.length > 0)
-    .map(mapDjToCard);
+    .map(mapUserToDjCard)
+    .filter((dj) => dj.bookable);
 
   const featuredStream = liveStreams[0];
 
@@ -186,7 +170,7 @@ export default function HomePage() {
                     Join Stream
                   </Link>
                   <Link
-                    href={djs[0] ? `/djs/${djs[0].id}/book` : "/djs"}
+                    href="/djs"
                     className="flex items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-5 py-3 text-sm font-semibold text-white backdrop-blur-sm transition hover:bg-white/20"
                   >
                     <svg
@@ -265,7 +249,7 @@ export default function HomePage() {
                   Live hub
                 </Link>
                 <Link
-                  href={djs[0] ? `/djs/${djs[0].id}/book` : "/djs"}
+                  href="/djs"
                   className="flex items-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-semibold text-[#070b12] transition hover:bg-white/90"
                 >
                   <svg
@@ -354,6 +338,26 @@ export default function HomePage() {
 
         {djsLoading ? (
           <p className="text-sm text-[#9ca3af]">Loading DJs...</p>
+        ) : djs.length === 0 ? (
+          <div className="flex flex-col items-center justify-center rounded-2xl border border-[#1e2536] bg-[#0d1117] py-12 text-center">
+            <h3 className="text-lg font-semibold text-white">
+              {activeGenre === "All Genres"
+                ? "No DJs available yet"
+                : `No ${activeGenre} DJs yet`}
+            </h3>
+            <p className="mt-1 text-sm text-[#6b7280]">
+              Try another genre or browse all DJs.
+            </p>
+            {activeGenre !== "All Genres" ? (
+              <button
+                type="button"
+                onClick={() => setActiveGenre("All Genres")}
+                className="mt-4 rounded-lg bg-[#6366f1] px-4 py-2 text-sm font-medium text-white transition hover:bg-[#5558e3]"
+              >
+                Clear filter
+              </button>
+            ) : null}
+          </div>
         ) : (
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
             {djs.map((dj) => (

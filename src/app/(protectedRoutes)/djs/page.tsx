@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
 
+import { genreLabelToSlug, genreMatches } from "@/constants/genre-discovery";
 import { useDiscoverDjsQuery } from "@/store/api";
-import type { User } from "@/types/user.types";
 
-import { DJ, DJCard } from "../_components/DJCard";
+import { DJCard, mapUserToDjCard } from "../_components/DJCard";
 import { GenreTabs } from "../_components/GenreTabs";
 
 const genres = [
@@ -21,46 +22,48 @@ const genres = [
   "Afrobeat",
 ];
 
-function mapUserToDjCard(user: User): DJ {
-  return {
-    id: user.id,
-    name: user.display_name || "Unnamed DJ",
-    avatar: user.avatar_url || undefined,
-    genres: user.genres?.length ? user.genres : ["All Genres"],
-    rating: user.rating_avg || 0,
-    reviewCount: user.rating_count || 0,
-    hourlyRate: user.hourly_rate || 0,
-  };
-}
-
 type SortOption = "rating" | "price-low" | "price-high" | "reviews";
 
-export default function DJsPage() {
+function DJsPageContent() {
+  const searchParams = useSearchParams();
+  const urlQuery = searchParams.get("q") ?? "";
   const [activeGenre, setActiveGenre] = useState("All Genres");
   const [sortBy, setSortBy] = useState<SortOption>("rating");
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchQuery, setSearchQuery] = useState(urlQuery);
   const [priceRange, setPriceRange] = useState<[number, number]>([0, 500]);
+
+  /** Header search navigates here with `?q=`. */
+  useEffect(() => {
+    setSearchQuery(urlQuery);
+  }, [urlQuery]);
+
   const { data, isLoading } = useDiscoverDjsQuery({
     limit: 100,
     offset: 0,
-    search: searchQuery || undefined,
-    genre: activeGenre === "All Genres" ? undefined : activeGenre,
+    search: searchQuery.trim() || undefined,
+    /** DJ genres are stored as slugs ("hip-hop", "rnb"), not display labels. */
+    genre:
+      activeGenre === "All Genres" ? undefined : genreLabelToSlug(activeGenre),
   });
 
-  const djs = (data?.djs || []).map(mapUserToDjCard);
+  /** Only DJs with a valid rate and genres are bookable. */
+  const djs = (data?.djs || [])
+    .map(mapUserToDjCard)
+    .filter((dj) => dj.bookable);
 
   const filteredDJs = djs
     .filter((dj) => {
       const matchesGenre =
         activeGenre === "All Genres" ||
-        dj.genres.some((g) =>
-          g.toLowerCase().includes(activeGenre.toLowerCase())
-        );
-      const matchesSearch = dj.name
-        .toLowerCase()
-        .includes(searchQuery.toLowerCase());
+        dj.genres.some((g) => genreMatches(g, activeGenre));
+      const q = searchQuery.trim().toLowerCase();
+      const matchesSearch =
+        !q ||
+        dj.name.toLowerCase().includes(q) ||
+        dj.genres.some((g) => g.toLowerCase().includes(q));
       const matchesPrice =
-        dj.hourlyRate >= priceRange[0] && dj.hourlyRate <= priceRange[1];
+        dj.hourlyRate >= priceRange[0] &&
+        (priceRange[1] >= 500 || dj.hourlyRate <= priceRange[1]);
       return matchesGenre && matchesSearch && matchesPrice;
     })
     .sort((a, b) => {
@@ -78,7 +81,7 @@ export default function DJsPage() {
         <p className="mt-1 text-[#6b7280]">
           {isLoading
             ? "Loading DJs..."
-            : `${djs.length} DJs available for booking`}
+            : `${djs.length} DJ${djs.length === 1 ? "" : "s"} available for booking`}
         </p>
       </div>
 
@@ -198,5 +201,13 @@ export default function DJsPage() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function DJsPage() {
+  return (
+    <Suspense fallback={null}>
+      <DJsPageContent />
+    </Suspense>
   );
 }

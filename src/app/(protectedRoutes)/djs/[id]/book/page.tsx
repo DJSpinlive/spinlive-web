@@ -8,6 +8,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   useCreateBookingMutation,
   useGetBookingAvailabilityQuery,
+  useGetBookingsQuery,
 } from "@/store/api/bookingsApi";
 import { useDjDetailQuery } from "@/store/api/djApi";
 import { useGetUserQuery } from "@/store/api/userApi";
@@ -16,9 +17,19 @@ import {
   bookingLocalStartFromEventIsoAndMinuteOfDay,
   buildAvailabilitySlotPicks,
   DEFAULT_BOOKING_SLOT_START_INTERVAL_MINUTES,
+  formatBookingMoney,
   formatLocalTimeHHMMSS,
   inferLocationType,
+  localTimeZoneLabel,
+  SLOT_HOLDING_STATUSES,
+  toBookingEventDateIso,
 } from "@/utilities/booking-helpers";
+import {
+  formatHourlyRateLabel,
+  hasValidHourlyRate,
+  isDjBookable,
+  pluralize,
+} from "@/utilities/dj-profile-helpers";
 import { getErrorMessage } from "@/utilities/helpers";
 
 const eventTypes = [
@@ -54,6 +65,10 @@ export default function BookDJPage() {
   const [bookingSuccessModalOpen, setBookingSuccessModalOpen] = useState(false);
   const { data: dj } = useDjDetailQuery(djId, { skip: !djId });
   const { data: me } = useGetUserQuery();
+  const { data: myBookings = [] } = useGetBookingsQuery({});
+  const todayIso = toBookingEventDateIso(new Date());
+  const timeZoneLabel = useMemo(() => localTimeZoneLabel(), []);
+  const bookable = isDjBookable(dj);
   const {
     data: availability,
     isFetching: availabilityFetching,
@@ -62,7 +77,9 @@ export default function BookDJPage() {
   const [createBooking, { isLoading: isCreatingBooking }] =
     useCreateBookingMutation();
 
-  const hourlyRate = dj?.hourly_rate || 0;
+  const hourlyRate = hasValidHourlyRate(dj?.hourly_rate)
+    ? (dj?.hourly_rate as number)
+    : 0;
   const hours = parseInt(duration, 10) || 0;
   const bookingDurationMinutes = Math.max(
     hours * 60,
@@ -72,14 +89,32 @@ export default function BookDJPage() {
   const serviceFee = 30;
   const total = subtotal + serviceFee;
 
-  const slotsForSelectedDate = useMemo(
+  /** The viewer's own open requests for this DJ on the selected date. */
+  const myRequestsForDate = useMemo(
     () =>
-      buildAvailabilitySlotPicks(availability, {
-        bookingDurationMinutes,
-        slotStartIntervalMinutes: DEFAULT_BOOKING_SLOT_START_INTERVAL_MINUTES,
-      }),
-    [availability, bookingDurationMinutes]
+      myBookings
+        .filter(
+          (b) =>
+            b.djId === djId &&
+            b.eventDate === date &&
+            SLOT_HOLDING_STATUSES.includes(b.status)
+        )
+        .map((b) => ({ startTime: b.startTime, endTime: b.endTime })),
+    [myBookings, djId, date]
   );
+
+  const slotsForSelectedDate = useMemo(() => {
+    const now = new Date();
+    return buildAvailabilitySlotPicks(availability, {
+      bookingDurationMinutes,
+      slotStartIntervalMinutes: DEFAULT_BOOKING_SLOT_START_INTERVAL_MINUTES,
+      earliestStartMinute:
+        date === todayIso
+          ? now.getHours() * 60 + now.getMinutes() + 1
+          : undefined,
+      requestedSlots: myRequestsForDate,
+    });
+  }, [availability, bookingDurationMinutes, date, todayIso, myRequestsForDate]);
 
   useEffect(() => {
     setTimeMinutes(null);
@@ -114,6 +149,14 @@ export default function BookDJPage() {
       : undefined;
 
   const handleConfirmBooking = async () => {
+    if (!bookable) {
+      setSubmitError("This DJ isn't accepting bookings yet.");
+      return;
+    }
+    if (date && date < todayIso) {
+      setSubmitError("Choose a date in the future.");
+      return;
+    }
     if (
       !me?.id ||
       !djId ||
@@ -131,11 +174,27 @@ export default function BookDJPage() {
 
     setSubmitError(null);
 
-    try {
-      const startAt = bookingLocalStartFromEventIsoAndMinuteOfDay(
-        date,
-        timeMinutes
+    const startAt = bookingLocalStartFromEventIsoAndMinuteOfDay(
+      date,
+      timeMinutes
+    );
+    if (startAt.getTime() <= Date.now()) {
+      setSubmitError("That time has already passed. Choose a later slot.");
+      return;
+    }
+    const selectedSlot = slotsForSelectedDate.find(
+      (s) => s.startMinutesFromMidnight === timeMinutes
+    );
+    if (selectedSlot?.disabled) {
+      setSubmitError(
+        selectedSlot.disabledReason === "requested"
+          ? "You already have a request for this DJ at this time."
+          : "That slot is no longer available."
       );
+      return;
+    }
+
+    try {
       const endAt = addMinutesToLocalDate(startAt, bookingDurationMinutes);
 
       await createBooking({
@@ -202,7 +261,9 @@ export default function BookDJPage() {
                 <span className="flex items-center gap-1 text-[#fbbf24]">
                   ★ {dj?.rating_avg || 0}
                 </span>
-                <span className="text-white">${hourlyRate}/hr</span>
+                <span className="text-white">
+                  {formatHourlyRateLabel(hourlyRate)}/hr
+                </span>
               </div>
             </div>
           </div>
@@ -240,7 +301,11 @@ export default function BookDJPage() {
                     <input
                       type="date"
                       value={date}
-                      onChange={(e) => setDate(e.target.value)}
+                      min={todayIso}
+                      onChange={(e) => {
+                        const next = e.target.value;
+                        setDate(next && next < todayIso ? todayIso : next);
+                      }}
                       className="h-12 w-full rounded-xl border border-[#1e2536] bg-[#070b12] px-4 text-sm text-white outline-none transition focus:border-[#6366f1] [color-scheme:dark]"
                     />
                   </div>
@@ -254,6 +319,9 @@ export default function BookDJPage() {
                   </div>
                 </div>
 
+                <p className="mt-2 text-xs text-[#6b7280]">
+                  Times are shown in your time zone: {timeZoneLabel}
+                </p>
                 {!date ? (
                   <p className="mt-3 text-xs text-[#6b7280]">
                     Select a date to view available and booked DJ time slots.
@@ -287,6 +355,10 @@ export default function BookDJPage() {
                         <span className="h-2.5 w-2.5 rounded-full bg-[#581c87]" />
                         Blocked
                       </span>
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="h-2.5 w-2.5 rounded-full bg-[#1e3a5f]" />
+                        Requested
+                      </span>
                     </div>
 
                     <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -300,7 +372,11 @@ export default function BookDJPage() {
                               ? "Overlaps a booked slot"
                               : slot.disabledReason === "blocked"
                                 ? "Overlaps a blocked time"
-                                : undefined
+                                : slot.disabledReason === "requested"
+                                  ? "You already requested this time"
+                                  : slot.disabledReason === "past"
+                                    ? "This time has passed"
+                                    : undefined
                           }
                           onClick={() =>
                             setTimeMinutes(slot.startMinutesFromMidnight)
@@ -309,7 +385,11 @@ export default function BookDJPage() {
                             slot.disabled
                               ? slot.disabledReason === "blocked"
                                 ? "cursor-not-allowed border border-[#6b21a8] bg-[#581c87] text-[#e9d5ff]"
-                                : "cursor-not-allowed border border-[#92400e] bg-[#78350f] text-[#fde68a]"
+                                : slot.disabledReason === "requested"
+                                  ? "cursor-not-allowed border border-[#1e40af] bg-[#1e3a5f] text-[#bfdbfe]"
+                                  : slot.disabledReason === "past"
+                                    ? "cursor-not-allowed border border-[#1e2536] bg-[#070b12] text-[#4b5563] line-through"
+                                    : "cursor-not-allowed border border-[#92400e] bg-[#78350f] text-[#fde68a]"
                               : timeMinutes === slot.startMinutesFromMidnight
                                 ? "bg-[#8b5cf6] text-white"
                                 : "border border-[#1e2536] bg-[#070b12] text-[#d1d5db] hover:border-[#3a4a69]"
@@ -414,19 +494,26 @@ export default function BookDJPage() {
             <div className="space-y-3 border-b border-[#1e2536] pb-4">
               <div className="flex items-center justify-between text-sm">
                 <span className="text-[#6b7280]">
-                  ${hourlyRate}/hr × {hours} hours
+                  {formatHourlyRateLabel(hourlyRate)}/hr ×{" "}
+                  {pluralize(hours, "hour")}
                 </span>
-                <span className="text-white">${subtotal}</span>
+                <span className="text-white">
+                  {formatBookingMoney(subtotal, "USD")}
+                </span>
               </div>
               <div className="flex items-center justify-between text-sm">
                 <span className="text-[#6b7280]">Service Fee</span>
-                <span className="text-white">${serviceFee}</span>
+                <span className="text-white">
+                  {formatBookingMoney(serviceFee, "USD")}
+                </span>
               </div>
             </div>
 
             <div className="flex items-center justify-between pt-4">
               <span className="text-base font-semibold text-white">Total</span>
-              <span className="text-xl font-bold text-white">${total}</span>
+              <span className="text-xl font-bold text-white">
+                {formatBookingMoney(total, "USD")}
+              </span>
             </div>
 
             {submitError && (
@@ -437,10 +524,14 @@ export default function BookDJPage() {
             <button
               type="button"
               onClick={handleConfirmBooking}
-              disabled={isCreatingBooking}
+              disabled={isCreatingBooking || !bookable}
               className="mt-5 h-12 w-full rounded-xl bg-[#8b5cf6] text-sm font-semibold text-white transition hover:bg-[#7c4ddb] disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {isCreatingBooking ? "Submitting..." : "Confirm Booking"}
+              {!bookable
+                ? "Not available for booking"
+                : isCreatingBooking
+                  ? "Submitting..."
+                  : "Confirm Booking"}
             </button>
 
             <p className="mt-3 text-center text-xs text-[#6b7280]">

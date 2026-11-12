@@ -6,11 +6,20 @@ import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ToggleSettingRow } from "@/components/ui/toggle";
+import { SUPPORT_EMAIL } from "@/utilities/constants";
 import {
   loadPrivacyPrefs,
   type PrivacyPrefs,
   savePrivacyPrefs,
 } from "@/utilities/privacy-preferences-storage";
+
+function openSupportEmail(subject: string) {
+  window.location.href = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(subject)}`;
+}
+
+function openInNewTab(path: string) {
+  window.open(path, "_blank", "noopener,noreferrer");
+}
 
 const APP_VERSION_DISPLAY = `v${process.env.NEXT_PUBLIC_APP_VERSION ?? "0.1.0"} (Web)`;
 
@@ -150,7 +159,7 @@ export default function PrivacySupportPage() {
             <ListRow
               title="Blocked accounts"
               onPress={() =>
-                showToast("Blocked user management isn't available on web yet.")
+                showToast("Blocked accounts can be managed in the mobile app.")
               }
               withDivider
             />
@@ -164,23 +173,17 @@ export default function PrivacySupportPage() {
           <SectionCard>
             <ListRow
               title="Help center & FAQs"
-              onPress={() =>
-                showToast("Help center isn't available on web yet.")
-              }
+              onPress={() => openSupportEmail("SpinLive help request")}
               withDivider
             />
             <ListRow
               title="Contact support"
-              onPress={() =>
-                showToast(
-                  "Support contact options aren't available on web yet."
-                )
-              }
+              onPress={() => openSupportEmail("SpinLive support")}
               withDivider
             />
             <ListRow
               title="Report a problem"
-              onPress={() => showToast("Reporting isn't wired up on web yet.")}
+              onPress={() => openSupportEmail("Report a problem")}
             />
           </SectionCard>
         </section>
@@ -192,18 +195,12 @@ export default function PrivacySupportPage() {
           <SectionCard>
             <ExternalRow
               title="Terms of Service"
-              onPress={() =>
-                showToast("Terms page will be linked here once it's published.")
-              }
+              onPress={() => openInNewTab("/terms")}
               withDivider
             />
             <ExternalRow
               title="Privacy Policy"
-              onPress={() =>
-                showToast(
-                  "Privacy policy will be linked here once it's published."
-                )
-              }
+              onPress={() => openInNewTab("/terms#privacy")}
               withDivider
             />
             <div className="py-3">
@@ -226,12 +223,10 @@ export default function PrivacySupportPage() {
               if (
                 typeof window !== "undefined" &&
                 window.confirm(
-                  "Are you sure you want to delete your account? This action cannot be undone in the prototype."
+                  "Are you sure you want to delete your account? This cannot be undone."
                 )
               ) {
-                showToast(
-                  "Account deletion will be added when the backend flow is ready."
-                );
+                openSupportEmail("Delete my SpinLive account");
               }
             }}
           >

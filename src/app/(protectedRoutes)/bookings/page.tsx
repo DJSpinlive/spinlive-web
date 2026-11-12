@@ -90,9 +90,6 @@ function BookingCard({ booking }: { booking: Booking }) {
         </div>
 
         <div className="flex items-center gap-2 text-sm text-[#9ca3af]">
-          <span className="flex h-4 w-4 flex-shrink-0 items-center justify-center font-medium">
-            $
-          </span>
           <span>
             {formatBookingMoney(
               booking.finalAmount ?? booking.budgetAmount,

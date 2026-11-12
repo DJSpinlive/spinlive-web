@@ -12,7 +12,7 @@ import {
   ShieldCheckIcon,
 } from "@/components/assets";
 import { RemoteAvatarImage } from "@/components/RemoteAvatarImage/RemoteAvatarImage";
-import { useGetUserQuery } from "@/store/api";
+import { useGetBookingsQuery, useGetUserQuery } from "@/store/api";
 import type { User } from "@/types/user.types";
 
 const AVATAR_FALLBACK =
@@ -61,9 +61,9 @@ const settingsItems = [
   {
     id: "notifications",
     icon: "bell",
-    title: "Notifications & live alerts",
+    title: "Notifications",
     description:
-      "Choose when to get notified about favorite DJs, song requests, booking replies, and stream reminders.",
+      "See updates about your bookings, favourite DJs and live streams.",
     href: "/notifications",
   },
   {
@@ -92,7 +92,9 @@ function displayName(user: User): string {
 }
 
 function StatsRow({ user }: { user: User }) {
-  const bookings = user.bookings_created_count ?? 0;
+  /** Count the user's bookings directly; the profile counter is not kept up to date. */
+  const { data: myBookings } = useGetBookingsQuery({});
+  const bookings = myBookings?.length ?? user.bookings_created_count ?? 0;
   const following = user.following_count ?? 0;
   const tips = user.tips_sent_count ?? 0;
 
@@ -107,7 +109,7 @@ function StatsRow({ user }: { user: User }) {
       <div className="text-center">
         <p className="text-xs text-[#6b7280]">Following</p>
         <p className="mt-1 text-lg font-semibold text-white">
-          {following.toLocaleString()} DJs
+          {following.toLocaleString()} {following === 1 ? "DJ" : "DJs"}
         </p>
       </div>
       <div className="text-center">
