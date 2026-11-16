@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { CalendarIcon, LocationPinIcon } from "@/components/assets";
 import { useGetBookingsQuery } from "@/store/api";
@@ -119,7 +119,17 @@ function BookingCard({ booking }: { booking: Booking }) {
 
 export default function BookingsPage() {
   const [activeTab, setActiveTab] = useState<TabType>("upcoming");
-  const { data: bookings = [], isLoading } = useGetBookingsQuery({});
+  /** Opened from Account & Settings: Back returns there (BUG-062). */
+  const [backHref, setBackHref] = useState("/home");
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("from") === "profile") {
+      setBackHref("/profile");
+    }
+  }, []);
+  const { data: bookings = [], isLoading } = useGetBookingsQuery(
+    {},
+    { refetchOnMountOrArgChange: true }
+  );
 
   const pendingCount = bookings.filter(
     (b) => bookingListTab(b) === "pending"
@@ -142,7 +152,7 @@ export default function BookingsPage() {
     <div className="pb-10">
       <div className="mb-6">
         <Link
-          href="/home"
+          href={backHref}
           className="flex items-center gap-2 text-sm text-[#8b95b0] transition hover:text-white"
         >
           ← Back

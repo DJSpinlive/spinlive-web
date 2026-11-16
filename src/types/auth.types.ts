@@ -50,3 +50,13 @@ export interface RefreshTokenResponse {
   token_type?: string; // Default "bearer"
   expires_in?: number; // Default 3600
 }
+
+export interface PasswordResetRequest {
+  email: string;
+}
+
+export interface PasswordResetConfirmRequest {
+  email: string;
+  code: string; // 6 digits
+  new_password: string; // max 128
+}

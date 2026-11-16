@@ -13,7 +13,11 @@ import { FormButton } from "@/components/ui/form-button";
 import { FormInput } from "@/components/ui/form-input";
 import { Logo } from "@/components/ui/logo";
 import { cn } from "@/lib/utils";
-import { useLoginUserMutation, useRegisterUserMutation } from "@/store/api";
+import {
+  baseSlice,
+  useLoginUserMutation,
+  useRegisterUserMutation,
+} from "@/store/api";
 import { useAppDispatch } from "@/store/hooks";
 import { refreshTokenSuccess } from "@/store/slices/authSlice";
 import { LoginUserResponse, VerifyEmailResponse } from "@/types/auth.types";
@@ -87,6 +91,19 @@ export default function SignupPage() {
     mode: "onBlur",
   });
 
+  const completeSignUp = (tokens: LoginUserResponse) => {
+    /** Clear any cached data from a previous session before switching accounts. */
+    dispatch(baseSlice.util.resetApiState());
+    setAuthTokensToCookies(tokens);
+    dispatch(
+      refreshTokenSuccess({
+        token: tokens.access_token,
+        refreshToken: tokens.refresh_token,
+      })
+    );
+    router.push("/onboarding");
+  };
+
   const onSubmit: SubmitHandler<SignupFormValues> = async (values) => {
     setSubmitError(null);
     try {
@@ -104,6 +121,12 @@ export default function SignupPage() {
         role: "end_user",
       }).unwrap();
 
+      /** Auth now returns tokens straight from register (no OTP step). */
+      const issued = response as Partial<LoginUserResponse>;
+      if (issued.access_token && issued.refresh_token) {
+        completeSignUp(issued as LoginUserResponse);
+        return;
+      }
       passwordRef.current = values.password;
       setPendingEmail(response.email || email);
     } catch (error: unknown) {
@@ -124,14 +147,7 @@ export default function SignupPage() {
             password: passwordRef.current,
           }).unwrap();
     passwordRef.current = "";
-    setAuthTokensToCookies(tokens);
-    dispatch(
-      refreshTokenSuccess({
-        token: tokens.access_token,
-        refreshToken: tokens.refresh_token,
-      })
-    );
-    router.push("/onboarding");
+    completeSignUp(tokens);
   };
 
   return (

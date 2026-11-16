@@ -12,6 +12,7 @@ import { FormButton } from "@/components/ui/form-button";
 import { FormInput } from "@/components/ui/form-input";
 import { Logo } from "@/components/ui/logo";
 import {
+  baseSlice,
   useLoginUserMutation,
   userApi,
   useResendVerificationMutation,
@@ -52,7 +53,6 @@ export default function LoginPage() {
   const router = useRouter();
   const [isPasswordVisible, setIsPasswordVisible] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const [forgotNotice, setForgotNotice] = useState(false);
   const [loginUser] = useLoginUserMutation();
   const [resendVerification] = useResendVerificationMutation();
   /** Set when login is blocked on email verification; shows the OTP step. */
@@ -62,6 +62,7 @@ export default function LoginPage() {
   const {
     register,
     handleSubmit,
+    getValues,
     formState: { errors, isSubmitting },
   } = useForm<LoginFormValues>({
     resolver: yupResolver(loginSchema),
@@ -73,6 +74,8 @@ export default function LoginPage() {
   });
 
   const completeSignIn = async (response: LoginUserResponse) => {
+    /** Clear any cached data from a previous session before switching accounts. */
+    dispatch(baseSlice.util.resetApiState());
     setAuthTokensToCookies(response);
     dispatch(
       refreshTokenSuccess({
@@ -227,24 +230,21 @@ export default function LoginPage() {
                     {...register("password")}
                   />
 
-                  <div className="flex flex-col items-end gap-2">
+                  <div className="flex justify-end">
                     <button
                       type="button"
-                      onClick={() => setForgotNotice(true)}
+                      onClick={() => {
+                        const email = getValues("email")?.trim();
+                        router.push(
+                          email
+                            ? `/forgot-password?email=${encodeURIComponent(email)}`
+                            : "/forgot-password"
+                        );
+                      }}
                       className="text-sm font-medium text-[#7b63f8] transition hover:text-[#9d8dff]"
                     >
                       Forgot Password?
                     </button>
-                    {/* TODO: call the reset endpoint once auth exposes one (BUG-004). */}
-                    {forgotNotice ? (
-                      <p
-                        role="status"
-                        className="w-full rounded-lg border border-[#334060] bg-[#0a1428] px-3 py-2 text-sm text-[#bac7de]"
-                      >
-                        Password reset isn&apos;t available yet. Please contact
-                        support to recover your account.
-                      </p>
-                    ) : null}
                   </div>
 
                   <FormButton

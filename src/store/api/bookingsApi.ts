@@ -13,6 +13,49 @@ import { removeEmptyParams } from "@/utilities/helpers";
 
 import { baseSlice } from "./apiSlice";
 
+/** Spec types times as LocalTime objects; accept either that or "HH:MM:SS". */
+function normalizeTime(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (Array.isArray(value)) {
+    const [h = 0, m = 0, sec = 0] = value as number[];
+    return [h, m, sec].map((n) => String(n).padStart(2, "0")).join(":");
+  }
+  if (value && typeof value === "object") {
+    const t = value as { hour?: number; minute?: number; second?: number };
+    return [t.hour ?? 0, t.minute ?? 0, t.second ?? 0]
+      .map((n) => String(n).padStart(2, "0"))
+      .join(":");
+  }
+  return "00:00:00";
+}
+
+function normalizeDate(value: unknown): string {
+  if (Array.isArray(value)) {
+    const [y, m = 1, d = 1] = value as number[];
+    return `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+  }
+  return typeof value === "string" ? value.slice(0, 10) : "";
+}
+
+function normalizeBooking(raw: Booking): Booking {
+  return {
+    ...raw,
+    eventDate: normalizeDate(raw.eventDate),
+    startTime: normalizeTime(raw.startTime),
+    endTime: normalizeTime(raw.endTime),
+  };
+}
+
+/** Accepts a bare array or a paged/wrapped list. */
+function normalizeBookingList(response: unknown): Booking[] {
+  const list = Array.isArray(response)
+    ? response
+    : ((response as Record<string, unknown> | null)?.content ??
+      (response as Record<string, unknown> | null)?.data ??
+      (response as Record<string, unknown> | null)?.items);
+  return Array.isArray(list) ? (list as Booking[]).map(normalizeBooking) : [];
+}
+
 export const bookingsApi = baseSlice.injectEndpoints({
   overrideExisting: true,
   endpoints: (builder) => ({
@@ -22,6 +65,7 @@ export const bookingsApi = baseSlice.injectEndpoints({
         method: "GET",
         params: removeEmptyParams(params),
       }),
+      transformResponse: normalizeBookingList,
       providesTags: ["Bookings"],
     }),
     createBooking: builder.mutation<Booking, CreateBookingRequest>({
@@ -37,6 +81,7 @@ export const bookingsApi = baseSlice.injectEndpoints({
         url: `${BASE_PATHS.BOOKINGS_SERVICE}/${id}`,
         method: "GET",
       }),
+      transformResponse: normalizeBooking,
       providesTags: (_result, _error, id) => [{ type: "Bookings", id }],
     }),
 

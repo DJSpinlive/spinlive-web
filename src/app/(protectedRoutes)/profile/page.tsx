@@ -56,7 +56,7 @@ const settingsItems = [
     title: "Bookings & event history",
     description:
       "Track upcoming events, revisit past bookings, and review private or public show details.",
-    href: "/bookings",
+    href: "/bookings?from=profile",
   },
   {
     id: "notifications",

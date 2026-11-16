@@ -55,7 +55,7 @@ export function middleware(request: NextRequest) {
   ] as const;
 
   /** Covers `/login`, `/login/email-otp`, etc. */
-  const authPrefixes = ["/login", "/signup"] as const;
+  const authPrefixes = ["/login", "/signup", "/forgot-password"] as const;
 
   // Check if current path is a protected route
   const isProtectedRoute = protectedPrefixes.some(

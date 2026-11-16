@@ -1,6 +1,8 @@
 import {
   LoginUserRequest,
   LoginUserResponse,
+  PasswordResetConfirmRequest,
+  PasswordResetRequest,
   RefreshTokenResponse,
   RegisterUserRequest,
   RegisterUserResponse,
@@ -43,6 +45,26 @@ export const authApi = baseSlice.injectEndpoints({
         body,
       }),
     }),
+    requestPasswordReset: builder.mutation<
+      { detail?: string },
+      PasswordResetRequest
+    >({
+      query: (body) => ({
+        url: `${BASE_PATHS.AUTH_SERVICE}/password-reset/request`,
+        method: "POST",
+        body,
+      }),
+    }),
+    confirmPasswordReset: builder.mutation<
+      { detail?: string },
+      PasswordResetConfirmRequest
+    >({
+      query: (body) => ({
+        url: `${BASE_PATHS.AUTH_SERVICE}/password-reset/confirm`,
+        method: "POST",
+        body,
+      }),
+    }),
     logoutUser: builder.mutation<void, void>({
       query: () => ({
         url: `${BASE_PATHS.AUTH_SERVICE}/logout`,
@@ -68,4 +90,6 @@ export const {
   useVerifyEmailMutation,
   useResendVerificationMutation,
   useLogoutUserMutation,
+  useRequestPasswordResetMutation,
+  useConfirmPasswordResetMutation,
 } = authApi;

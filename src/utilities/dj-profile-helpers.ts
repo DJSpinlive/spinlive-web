@@ -80,8 +80,7 @@ export function reviewAuthorLabel(r: DjReview): string {
   if (username) return username.startsWith("@") ? username : `@${username}`;
   const named = r.reviewer_display_name?.trim() || r.reviewer_name?.trim();
   if (named) return named;
-  const id = r.reviewer_id ?? "";
-  return id ? `@user-${id.slice(0, 8)}` : "Reviewer";
+  return "SpinLive user";
 }
 
 /** Full reviewer id, shown under the name so reviews are traceable. */

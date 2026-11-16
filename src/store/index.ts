@@ -8,7 +8,7 @@ import storage from "redux-persist/lib/storage";
 // Import your API slices
 import { baseSlice } from "./api/apiSlice";
 // Import your feature slices
-import authSlice from "./slices/authSlice";
+import authSlice, { logout } from "./slices/authSlice";
 import userSlice from "./slices/userSlice";
 
 const authPersistConfig = {
@@ -16,12 +16,22 @@ const authPersistConfig = {
   storage,
 };
 
-// Root reducer
-const rootReducer = combineReducers({
+const appReducer = combineReducers({
   [baseSlice.reducerPath]: baseSlice.reducer,
   auth: persistReducer(authPersistConfig, authSlice),
   user: userSlice,
 });
+
+/** Drop every cached API response on logout so the next account never sees the previous one's data. */
+const rootReducer: typeof appReducer = (state, action) => {
+  if (state && action.type === logout.type) {
+    return appReducer(
+      { ...state, [baseSlice.reducerPath]: undefined, user: undefined },
+      action
+    );
+  }
+  return appReducer(state, action);
+};
 
 // Configure store
 export const store = configureStore({
