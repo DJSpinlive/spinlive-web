@@ -1,4 +1,5 @@
 import {
+  ChangePasswordRequest,
   LoginUserRequest,
   LoginUserResponse,
   PasswordResetConfirmRequest,
@@ -50,7 +51,7 @@ export const authApi = baseSlice.injectEndpoints({
       PasswordResetRequest
     >({
       query: (body) => ({
-        url: `${BASE_PATHS.AUTH_SERVICE}/password-reset/request`,
+        url: `${BASE_PATHS.AUTH_SERVICE}/forgot-password/request`,
         method: "POST",
         body,
       }),
@@ -60,7 +61,18 @@ export const authApi = baseSlice.injectEndpoints({
       PasswordResetConfirmRequest
     >({
       query: (body) => ({
-        url: `${BASE_PATHS.AUTH_SERVICE}/password-reset/confirm`,
+        url: `${BASE_PATHS.AUTH_SERVICE}/forgot-password/confirm`,
+        method: "POST",
+        body,
+      }),
+    }),
+    /** 400 for a wrong or unchanged old password. */
+    changePassword: builder.mutation<
+      { detail?: string },
+      ChangePasswordRequest
+    >({
+      query: (body) => ({
+        url: `${BASE_PATHS.AUTH_SERVICE}/reset-password`,
         method: "POST",
         body,
       }),
@@ -92,4 +104,5 @@ export const {
   useLogoutUserMutation,
   useRequestPasswordResetMutation,
   useConfirmPasswordResetMutation,
+  useChangePasswordMutation,
 } = authApi;

@@ -1,6 +1,6 @@
 "use client";
 
-import { Heart, SlidersHorizontal } from "lucide-react";
+import { Heart, KeyRound, SlidersHorizontal } from "lucide-react";
 import Link from "next/link";
 
 import {
@@ -65,6 +65,14 @@ const settingsItems = [
     description:
       "See updates about your bookings, favourite DJs and live streams.",
     href: "/notifications",
+  },
+  {
+    id: "password",
+    icon: "key",
+    title: "Change password",
+    description:
+      "Update your password. Other devices are signed out when you change it.",
+    href: "/profile/password",
   },
   {
     id: "privacy",
@@ -138,6 +146,8 @@ function SettingsIcon({ icon }: { icon: SettingsItemIcon }) {
       return <BellIcon className={iconClass} />;
     case "lock":
       return <LockClosedIcon className={iconClass} />;
+    case "key":
+      return <KeyRound className={iconClass} />;
     default:
       return null;
   }

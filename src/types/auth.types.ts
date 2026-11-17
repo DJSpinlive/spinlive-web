@@ -60,3 +60,9 @@ export interface PasswordResetConfirmRequest {
   code: string; // 6 digits
   new_password: string; // max 128
 }
+
+/** Logged-in password change; the API signs out the user's other sessions. */
+export interface ChangePasswordRequest {
+  oldPassword: string;
+  newPassword: string; // max 128
+}
