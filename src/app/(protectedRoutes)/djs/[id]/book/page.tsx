@@ -85,9 +85,7 @@ export default function BookDJPage() {
     hours * 60,
     DEFAULT_BOOKING_SLOT_START_INTERVAL_MINUTES
   );
-  const subtotal = hourlyRate * hours;
-  const serviceFee = 30;
-  const total = subtotal + serviceFee;
+  const total = hourlyRate * hours;
 
   /** The viewer's own open requests for this DJ on the selected date. */
   const myRequestsForDate = useMemo(
@@ -103,7 +101,8 @@ export default function BookDJPage() {
     [myBookings, djId, date]
   );
 
-  const slotsForSelectedDate = useMemo(() => {
+  /** Every start time the DJ offers on the date, past ones included. */
+  const allSlotsForSelectedDate = useMemo(() => {
     const now = new Date();
     return buildAvailabilitySlotPicks(availability, {
       bookingDurationMinutes,
@@ -115,6 +114,15 @@ export default function BookDJPage() {
       requestedSlots: myRequestsForDate,
     });
   }, [availability, bookingDurationMinutes, date, todayIso, myRequestsForDate]);
+
+  /** Past start times are hidden rather than shown crossed out. */
+  const slotsForSelectedDate = useMemo(
+    () =>
+      allSlotsForSelectedDate.filter((slot) => slot.disabledReason !== "past"),
+    [allSlotsForSelectedDate]
+  );
+  const noTimesLeftToday =
+    slotsForSelectedDate.length === 0 && allSlotsForSelectedDate.length > 0;
 
   useEffect(() => {
     setTimeMinutes(null);
@@ -329,6 +337,10 @@ export default function BookDJPage() {
                   <p className="mt-3 text-sm text-[#9ca3af]">
                     Loading availability…
                   </p>
+                ) : noTimesLeftToday ? (
+                  <p className="mt-3 text-sm text-[#9ca3af]">
+                    No times left today. Pick another day.
+                  </p>
                 ) : slotsForSelectedDate.length === 0 ? (
                   <p className="mt-3 text-sm text-[#9ca3af]">
                     No availability for this date. Choose another day or contact
@@ -497,13 +509,7 @@ export default function BookDJPage() {
                   {pluralize(hours, "hour")}
                 </span>
                 <span className="text-white">
-                  {formatBookingMoney(subtotal, "USD")}
-                </span>
-              </div>
-              <div className="flex items-center justify-between text-sm">
-                <span className="text-[#6b7280]">Service Fee</span>
-                <span className="text-white">
-                  {formatBookingMoney(serviceFee, "USD")}
+                  {formatBookingMoney(total, "USD")}
                 </span>
               </div>
             </div>
