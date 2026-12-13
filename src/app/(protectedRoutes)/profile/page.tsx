@@ -62,9 +62,8 @@ const settingsItems = [
     id: "notifications",
     icon: "bell",
     title: "Notifications",
-    description:
-      "See updates about your bookings, favourite DJs and live streams.",
-    href: "/notifications",
+    description: "Choose which updates reach you by push and email.",
+    href: "/profile/notifications",
   },
   {
     id: "password",

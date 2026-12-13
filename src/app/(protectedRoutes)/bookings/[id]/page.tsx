@@ -11,9 +11,11 @@ import {
   useGetBookingDetailsQuery,
   useGetBookingHistoryQuery,
 } from "@/store/api";
+import { useGetUserQuery } from "@/store/api/userApi";
 import {
   bookingActorLabel,
   bookingCanCancel,
+  bookingHasCall,
   bookingStatusHeadline,
   bookingStatusLabel,
   formatBookingLocation,
@@ -24,6 +26,7 @@ import {
 } from "@/utilities/booking-helpers";
 import { getErrorMessage } from "@/utilities/helpers";
 
+import { BookingCallCard } from "./_components/BookingCallCard";
 import { BookingPaymentCard } from "./_components/BookingPaymentCard";
 import { BookingReviewCard } from "./_components/BookingReviewCard";
 
@@ -68,6 +71,7 @@ export default function BookingDetailsPage() {
     skip: !bookingId,
     pollingInterval: confirming ? CONFIRM_POLL_MS : 0,
   });
+  const { data: me } = useGetUserQuery();
   const { data: history = [] } = useGetBookingHistoryQuery(bookingId, {
     skip: !bookingId,
   });
@@ -283,6 +287,13 @@ export default function BookingDetailsPage() {
 
         {booking.status === "awaiting_payment" && !confirming ? (
           <BookingPaymentCard booking={booking} onPaid={handlePaid} />
+        ) : null}
+
+        {bookingHasCall(booking) ? (
+          <BookingCallCard
+            booking={booking}
+            isDj={!!me?.id && me.id === booking.djId}
+          />
         ) : null}
 
         <section className="rounded-2xl border border-[#1e2536] bg-[#0d1117] p-5">

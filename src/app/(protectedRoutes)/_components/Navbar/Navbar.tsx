@@ -6,7 +6,9 @@ import { FormEvent, useState } from "react";
 
 import { BellIcon, SearchIconOutline } from "@/components/assets";
 import { Logo } from "@/components/ui/logo";
+import { usePushNotifications } from "@/hooks/usePushNotifications";
 import { cn } from "@/lib/utils";
+import { UNREAD_BADGE_LIMIT, useGetNotificationsQuery } from "@/store/api";
 
 import { ProfileMenu } from "./ProfileMenu";
 
@@ -21,6 +23,18 @@ export function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
   const [search, setSearch] = useState("");
+
+  usePushNotifications({ listen: true });
+
+  /** No live socket or count endpoint: poll the unread feed for the badge. */
+  const { data: unread = [] } = useGetNotificationsQuery(
+    { unreadOnly: true, limit: UNREAD_BADGE_LIMIT },
+    { pollingInterval: 60_000, refetchOnFocus: true }
+  );
+  const unreadLabel =
+    unread.length >= UNREAD_BADGE_LIMIT
+      ? `${UNREAD_BADGE_LIMIT - 1}+`
+      : String(unread.length);
 
   const handleSearch = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -82,9 +96,18 @@ export function Navbar() {
         <Link
           href="/notifications"
           className="relative flex h-10 w-10 items-center justify-center rounded-xl border border-[#1e2536] bg-[#0d1117] transition hover:border-[#2d3548]"
-          aria-label="Notifications"
+          aria-label={
+            unread.length
+              ? `Notifications, ${unreadLabel} unread`
+              : "Notifications"
+          }
         >
           <BellIcon className="h-5 w-5 text-[#9ca3af]" />
+          {unread.length ? (
+            <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-[1.25rem] items-center justify-center rounded-full bg-[#8b5cf6] px-1 text-[10px] font-bold text-white">
+              {unreadLabel}
+            </span>
+          ) : null}
         </Link>
 
         <ProfileMenu />

@@ -163,12 +163,9 @@ export default function BookDJPage() {
       !date ||
       timeMinutes == null ||
       selectedSlotLabel == null ||
-      !venueName.trim() ||
-      !venueAddress.trim()
+      !venueName.trim()
     ) {
-      setSubmitError(
-        "Enter venue name, venue address/link, date, and time to continue."
-      );
+      setSubmitError("Enter venue name, date, and time to continue.");
       return;
     }
 
@@ -205,7 +202,8 @@ export default function BookDJPage() {
         startTime: formatLocalTimeHHMMSS(startAt),
         endTime: formatLocalTimeHHMMSS(endAt),
         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
-        locationType: inferLocationType(venueAddress),
+        locationType:
+          eventType === "virtual" ? "virtual" : inferLocationType(venueAddress),
         venueName: venueName.trim(),
         venueAddress: venueAddress.trim(),
         genreNotes: genreNotes.trim(),
@@ -440,7 +438,8 @@ export default function BookDJPage() {
 
               <div>
                 <p className="mb-3 block text-sm font-medium text-white">
-                  Venue address or stream link
+                  Venue address or stream link{" "}
+                  <span className="text-[#6b7280]">(optional)</span>
                 </p>
                 <div className="relative">
                   <input

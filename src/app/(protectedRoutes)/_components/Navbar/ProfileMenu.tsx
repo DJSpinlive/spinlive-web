@@ -6,8 +6,13 @@ import { useCallback, useRef, useState } from "react";
 
 import { RemoteAvatarImage } from "@/components/RemoteAvatarImage/RemoteAvatarImage";
 import { useClickOutside } from "@/hooks";
+import { getStoredPushToken, storePushToken } from "@/lib/push";
 import { cn } from "@/lib/utils";
-import { useGetUserQuery, useLogoutUserMutation } from "@/store/api";
+import {
+  useGetUserQuery,
+  useLogoutUserMutation,
+  useUnregisterNotificationDeviceMutation,
+} from "@/store/api";
 import { useAppDispatch } from "@/store/hooks";
 import { logout as logoutAction } from "@/store/slices/authSlice";
 import { clearAllAuthCookies } from "@/utilities/clientCookies";
@@ -38,6 +43,7 @@ export function ProfileMenu() {
 
   const { data: user } = useGetUserQuery();
   const [logoutUser, { isLoading: isLoggingOut }] = useLogoutUserMutation();
+  const [unregisterDevice] = useUnregisterNotificationDeviceMutation();
 
   useClickOutside(containerRef, () => setIsOpen(false));
 
@@ -45,6 +51,16 @@ export function ProfileMenu() {
   const initials = initialsFor(user?.display_name, user?.email);
 
   const handleLogout = useCallback(async () => {
+    /** Unregister push before the token goes, or this browser keeps getting the old account's pushes. */
+    const pushToken = getStoredPushToken();
+    if (pushToken) {
+      try {
+        await unregisterDevice(pushToken).unwrap();
+      } catch {
+        // Best-effort.
+      }
+      storePushToken(null);
+    }
     try {
       /** Best-effort server-side revoke — the local session is cleared either way. */
       await logoutUser().unwrap();
@@ -56,7 +72,7 @@ export function ProfileMenu() {
     setIsOpen(false);
     router.replace("/login");
     router.refresh();
-  }, [dispatch, logoutUser, router]);
+  }, [dispatch, logoutUser, router, unregisterDevice]);
 
   return (
     <div ref={containerRef} className="relative">

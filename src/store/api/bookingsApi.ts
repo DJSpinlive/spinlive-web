@@ -4,6 +4,7 @@ import {
   BookingHistoryEntry,
   BookingReview,
   BookingReviewRequest,
+  BookingSessionJoinResponse,
   CreateBookingRequest,
   GetBookingsParams,
   GetBookingsResponse,
@@ -193,6 +194,26 @@ export const bookingsApi = baseSlice.injectEndpoints({
       }),
       providesTags: ["BookingReview"],
     }),
+
+    /** Fresh LiveKit token; call right before connecting, never reuse. */
+    joinBookingSession: builder.mutation<BookingSessionJoinResponse, string>({
+      query: (bookingId) => ({
+        url: `${BASE_PATHS.SESSIONS_SERVICE}/${bookingId}/join`,
+        method: "POST",
+      }),
+    }),
+
+    /** DJ only: closes the room for both sides and blocks rejoining. */
+    endBookingSession: builder.mutation<void, string>({
+      query: (bookingId) => ({
+        url: `${BASE_PATHS.SESSIONS_SERVICE}/${bookingId}/end`,
+        method: "POST",
+      }),
+      invalidatesTags: (_result, _error, id) => [
+        { type: "Bookings", id },
+        "Bookings",
+      ],
+    }),
   }),
 });
 
@@ -210,4 +231,6 @@ export const {
   useCreateBookingReviewMutation,
   useUpdateBookingReviewMutation,
   useGetDjBookingReviewsQuery,
+  useJoinBookingSessionMutation,
+  useEndBookingSessionMutation,
 } = bookingsApi;

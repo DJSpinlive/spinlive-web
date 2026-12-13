@@ -435,3 +435,31 @@ const CANCELLABLE: Booking["status"][] = [
 export function bookingCanCancel(b: Booking): boolean {
   return CANCELLABLE.includes(b.status) && !isBookingRequestExpired(b);
 }
+
+/** Join opens 15 min before start and closes 15 min after end. */
+export const BOOKING_CALL_JOIN_WINDOW_MINUTES = 15;
+
+/** Confirmed virtual/hybrid bookings get a call; the server enforces this too. */
+export function bookingHasCall(b: Booking): boolean {
+  return (
+    b.status === "confirmed" &&
+    (b.locationType === "virtual" || b.locationType === "hybrid")
+  );
+}
+
+export function bookingCallWindow(b: Booking): {
+  opensAt: Date;
+  closesAt: Date;
+} {
+  const pad = BOOKING_CALL_JOIN_WINDOW_MINUTES;
+  return {
+    opensAt: addMinutesToLocalDate(parseBookingStart(b), -pad),
+    closesAt: addMinutesToLocalDate(parseBookingEnd(b), pad),
+  };
+}
+
+export function bookingCanJoinCall(b: Booking, now = new Date()): boolean {
+  if (!bookingHasCall(b)) return false;
+  const { opensAt, closesAt } = bookingCallWindow(b);
+  return now >= opensAt && now <= closesAt;
+}

@@ -144,3 +144,10 @@ export interface BookingAvailability {
   bookedSlots: AvailabilityWindow[];
   blockedSlots: BlockedSlot[];
 }
+
+/** LiveKit credentials for a booked call; `token` expires 30s after issue. */
+export interface BookingSessionJoinResponse {
+  url: string;
+  token: string;
+  room: string;
+}

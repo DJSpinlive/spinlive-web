@@ -234,6 +234,8 @@ export const baseSlice = createApi({
     "BookingPayment",
     "Transactions",
     "Subscription",
+    "Notifications",
+    "NotificationPreferences",
   ],
   baseQuery: baseQueryWithReauth,
   endpoints: () => ({}),
