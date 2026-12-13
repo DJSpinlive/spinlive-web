@@ -220,3 +220,23 @@ export function removeEmptyParams<T>(
 
   return data;
 }
+
+/** Formats a minor-unit amount (`"2500"` USD -> `"$25.00"`); tips arrive in minor units. */
+export function formatMinorAmount(
+  amountMinor: string | number,
+  currency: string
+): string {
+  const minor = Number(amountMinor);
+  const code = (currency || "USD").toUpperCase();
+  if (!Number.isFinite(minor)) return `${code} ${amountMinor}`;
+  try {
+    const fmt = new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency: code,
+    });
+    const digits = fmt.resolvedOptions().maximumFractionDigits ?? 2;
+    return fmt.format(minor / 10 ** digits);
+  } catch {
+    return `${code} ${(minor / 100).toFixed(2)}`;
+  }
+}

@@ -8,6 +8,7 @@ import {
   ChatFeedItem,
   RequestSubmitPayload,
 } from "@/types/chat.types";
+import { formatMinorAmount } from "@/utilities/helpers";
 
 import { SongRequestModal } from "./SongRequestModal";
 
@@ -44,10 +45,10 @@ function FeedItem({ item }: { item: ChatFeedItem }) {
         </span>
         <span className="text-sm text-white">
           <strong className="font-semibold text-[#c4b5fd]">
-            {item.fromName}
+            {item.fromName?.trim() || "Someone"}
           </strong>{" "}
-          tipped {item.currency === "USD" ? "$" : `${item.currency} `}
-          {item.amount}!{item.message ? ` — “${item.message}”` : ""}
+          tipped {formatMinorAmount(item.amount, item.currency)}!
+          {item.message ? ` — “${item.message}”` : ""}
         </span>
       </div>
     );

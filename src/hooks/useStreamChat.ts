@@ -19,6 +19,12 @@ import {
 
 const MAX_FEED_ITEMS = 200;
 const MAX_RECONNECT_ATTEMPTS = 5;
+/** The same tip frame can arrive more than once; drop repeats inside this window. */
+const TIP_DEDUPE_WINDOW_MS = 10_000;
+
+function tipKey(p: TipNotificationPayload): string {
+  return [p.from_user, p.amount, p.currency, p.message ?? ""].join("|");
+}
 
 interface UseStreamChatOptions {
   /** Chat room id — the stream id. */
@@ -78,6 +84,7 @@ export function useStreamChat({
   const closedByUsRef = useRef(false);
   const roomClosedRef = useRef(false);
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const recentTipsRef = useRef(new Map<string, number>());
   const currentUserIdRef = useRef(currentUserId);
   currentUserIdRef.current = currentUserId;
 
@@ -135,6 +142,14 @@ export function useStreamChat({
         }
         case "tip.notification": {
           const p = frame.payload as TipNotificationPayload;
+          const now = Date.now();
+          const recent = recentTipsRef.current;
+          recent.forEach((at, key) => {
+            if (now - at > TIP_DEDUPE_WINDOW_MS) recent.delete(key);
+          });
+          const key = tipKey(p);
+          if (recent.has(key)) break;
+          recent.set(key, now);
           setLastTip(p);
           appendFeed({
             kind: "tip",

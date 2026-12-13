@@ -17,7 +17,7 @@ import {
   useUnFollowDjMutation,
 } from "@/store/api";
 import { StreamTokenResponse } from "@/types/chat.types";
-import { getErrorMessage } from "@/utilities/helpers";
+import { formatMinorAmount, getErrorMessage } from "@/utilities/helpers";
 
 import { ChatPanel } from "./_components/ChatPanel";
 import { StreamPlayer } from "./_components/StreamPlayer";
@@ -210,9 +210,8 @@ export default function LiveDetailsPage() {
                 <div className="inline-flex items-center gap-2 rounded-lg bg-[#8b5cf6]/80 px-3 py-2 backdrop-blur-md">
                   <span className="text-sm">🎁</span>
                   <span className="text-sm font-medium text-white">
-                    {lastTip.from_name} tipped{" "}
-                    {lastTip.currency === "USD" ? "$" : `${lastTip.currency} `}
-                    {lastTip.amount}
+                    {lastTip.from_name?.trim() || "Someone"} tipped{" "}
+                    {formatMinorAmount(lastTip.amount, lastTip.currency)}
                     {lastTip.message ? ` — “${lastTip.message}”` : ""}
                   </span>
                 </div>
